@@ -15,7 +15,7 @@ import type {
   TaskRecord,
   TimeEntryRecord,
   WorkspaceSettingsRecord,
-} from "@/types/cadences";
+} from "@/types/cadence";
 import type { AppRole } from "@/types/database";
 
 function pickSingle<T>(val: T | T[] | null | undefined): T | null {

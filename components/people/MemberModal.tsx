@@ -8,7 +8,7 @@ import { Modal } from "@/components/ui/Overlays";
 import { Button } from "@/components/ui/Button";
 import { createMemberAction, updateMemberAction } from "@/actions/people";
 import { useToast } from "@/components/providers/ToastProvider";
-import type { ProfileRecord, RoleRecord } from "@/types/cadences";
+import type { ProfileRecord, RoleRecord } from "@/types/cadence";
 
 const memberFormSchema = z.object({
   full_name: z.string().trim().min(2, "Full name is required"),

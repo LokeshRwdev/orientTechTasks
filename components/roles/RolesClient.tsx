@@ -23,7 +23,7 @@ import type {
   PermissionKey,
   ProfileRecord,
   RoleRecord,
-} from "@/types/cadences";
+} from "@/types/cadence";
 import type { AppRole } from "@/types/database";
 
 const PERMISSIONS: Array<{ key: PermissionKey; label: string; desc: string }> =

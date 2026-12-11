@@ -53,7 +53,7 @@ import type {
   NotificationRecord,
   ProfileRecord,
   TaskRecord,
-} from "@/types/cadences";
+} from "@/types/cadence";
 import type { TaskPriority, TaskStatus } from "@/types/database";
 
 interface TaskDetailPageClientProps {

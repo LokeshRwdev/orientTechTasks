@@ -19,7 +19,7 @@ import type {
   ProfileRecord,
   ResponsibilityRecord,
   TaskRecord,
-} from "@/types/cadences";
+} from "@/types/cadence";
 
 interface PersonProfileDrawerProps {
   member: ProfileRecord | null;

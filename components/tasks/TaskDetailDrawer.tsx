@@ -39,7 +39,7 @@ import {
   STATUS_LABELS,
   STATUS_ORDER,
 } from "@/lib/utils";
-import type { ProfileRecord, TaskRecord } from "@/types/cadences";
+import type { ProfileRecord, TaskRecord } from "@/types/cadence";
 import type { TaskPriority, TaskStatus } from "@/types/database";
 
 interface TaskDetailDrawerProps {

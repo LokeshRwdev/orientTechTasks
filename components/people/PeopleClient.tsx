@@ -34,7 +34,7 @@ import type {
   ResponsibilityRecord,
   RoleRecord,
   TaskRecord,
-} from "@/types/cadences";
+} from "@/types/cadence";
 
 interface PeopleClientProps {
   currentUser: ProfileRecord;

@@ -18,7 +18,7 @@ import type {
   NotificationRecord,
   ProfileRecord,
   WorkspaceSettingsRecord,
-} from "@/types/cadences";
+} from "@/types/cadence";
 
 interface SettingsClientProps {
   currentUser: ProfileRecord;

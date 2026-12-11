@@ -12,7 +12,7 @@ import type {
   ProfileRecord,
   ProjectRecord,
   ResponsibilityRecord,
-} from "@/types/cadences";
+} from "@/types/cadence";
 import type { TaskPriority, TaskStatus } from "@/types/database";
 
 const formSchema = z.object({

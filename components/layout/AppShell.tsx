@@ -23,7 +23,7 @@ import {
 import { Avatar } from "@/components/ui/Avatar";
 import { useTheme } from "@/components/providers/ThemeProvider";
 import { cn } from "@/lib/utils";
-import type { NotificationRecord, ProfileRecord } from "@/types/cadences";
+import type { NotificationRecord, ProfileRecord } from "@/types/cadence";
 
 interface AppShellProps {
   currentUser: ProfileRecord | null;

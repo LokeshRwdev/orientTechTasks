@@ -43,7 +43,7 @@ import type {
   ProjectRecord,
   ResponsibilityRecord,
   TaskRecord,
-} from "@/types/cadences";
+} from "@/types/cadence";
 import type { TaskStatus } from "@/types/database";
 
 interface DashboardClientProps {
