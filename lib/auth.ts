@@ -1,0 +1,124 @@
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import type { AppRole } from "@/types/database";
+import type { PermissionKey, ProfileRecord } from "@/types/cadence";
+
+export interface AuthContext {
+  userId: string;
+  email: string;
+  profile: ProfileRecord;
+  roleSlug: AppRole;
+  permissions: PermissionKey[];
+}
+
+export async function getAuthContext(): Promise<AuthContext | null> {
+  await cookies();
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
+    return null;
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) return null;
+
+  const { data: profileRow, error } = await supabase
+    .from("profiles")
+    .select(
+      `
+      id,
+      full_name,
+      email,
+      avatar_url,
+      department,
+      phone,
+      joined_on,
+      status,
+      role_id,
+      manager_id,
+      capacity_limit,
+      role:roles(id, name, slug, permissions)
+    `,
+    )
+    .eq("id", user.id)
+    .single();
+
+  if (error || !profileRow) {
+    return null;
+  }
+
+  const rawRole = Array.isArray(profileRow.role) ? profileRow.role[0] : profileRow.role;
+  const roleSlug: AppRole = (rawRole?.slug as AppRole) ?? "member";
+  const permissions: PermissionKey[] = Array.isArray(rawRole?.permissions)
+    ? (rawRole.permissions as PermissionKey[])
+    : ["read_only"];
+
+  const profile: ProfileRecord = {
+    id: profileRow.id,
+    full_name: profileRow.full_name,
+    email: profileRow.email,
+    avatar_url: profileRow.avatar_url,
+    department: profileRow.department,
+    phone: profileRow.phone,
+    joined_on: profileRow.joined_on,
+    status: profileRow.status,
+    role_id: profileRow.role_id,
+    manager_id: profileRow.manager_id,
+    capacity_limit: profileRow.capacity_limit,
+    role: rawRole
+      ? {
+          id: rawRole.id,
+          name: rawRole.name,
+          slug: rawRole.slug as AppRole,
+          permissions,
+        }
+      : null,
+  };
+
+  return {
+    userId: user.id,
+    email: user.email ?? profile.email,
+    profile,
+    roleSlug,
+    permissions,
+  };
+}
+
+export async function requireAuth(): Promise<AuthContext> {
+  const ctx = await getAuthContext();
+  if (!ctx) {
+    redirect("/login");
+  }
+  if (ctx.profile.status === "inactive") {
+    redirect("/login?error=inactive");
+  }
+  return ctx;
+}
+
+export function hasPermission(ctx: AuthContext, permission: PermissionKey): boolean {
+  if (ctx.roleSlug === "admin") return true;
+  return ctx.permissions.includes(permission);
+}
+
+export function canManageUsers(ctx: AuthContext): boolean {
+  return ctx.roleSlug === "admin" || ctx.roleSlug === "manager" || hasPermission(ctx, "manage_users");
+}
+
+export function canManageRoles(ctx: AuthContext): boolean {
+  return ctx.roleSlug === "admin" || hasPermission(ctx, "manage_roles");
+}
+
+export function canManageDuties(ctx: AuthContext): boolean {
+  return (
+    ctx.roleSlug === "admin" ||
+    ctx.roleSlug === "manager" ||
+    hasPermission(ctx, "manage_duties")
+  );
+}
+
+export function canCreateOrAssignTasks(ctx: AuthContext): boolean {
+  return ctx.roleSlug !== "viewer";
+}

@@ -1,0 +1,554 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  Archive,
+  Copy,
+  ExternalLink,
+  Pause,
+  Play,
+  Trash2,
+  X,
+} from "lucide-react";
+import { Avatar } from "@/components/ui/Avatar";
+import { Badge } from "@/components/ui/Card";
+import { Button } from "@/components/ui/Button";
+import { Drawer } from "@/components/ui/Overlays";
+import {
+  addCommentAction,
+  addSubtaskAction,
+  deleteTaskAction,
+  duplicateTaskAction,
+  toggleAssigneeAction,
+  toggleSubtaskAction,
+  toggleTimerAction,
+  updateTaskAction,
+} from "@/actions/tasks";
+import { useToast } from "@/components/providers/ToastProvider";
+import {
+  formatRelativeTime,
+  getDeadlineMeta,
+  getRunningText,
+} from "@/lib/dates";
+import {
+  calculateLoggedHours,
+  cn,
+  getPriorityBadgeClass,
+  PRIORITY_LABELS,
+  STATUS_LABELS,
+  STATUS_ORDER,
+} from "@/lib/utils";
+import type { ProfileRecord, TaskRecord } from "@/types/cadences";
+import type { TaskPriority, TaskStatus } from "@/types/database";
+
+interface TaskDetailDrawerProps {
+  task: TaskRecord | null;
+  users: ProfileRecord[];
+  currentUserId: string;
+  canEdit: boolean;
+  onClose: () => void;
+  onRefresh: () => void;
+}
+
+export function TaskDetailDrawer({
+  task,
+  users,
+  currentUserId,
+  canEdit,
+  onClose,
+  onRefresh,
+}: TaskDetailDrawerProps) {
+  const { showToast } = useToast();
+  const [commentBody, setCommentBody] = useState("");
+  const [newSubtaskTitle, setNewSubtaskTitle] = useState("");
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [confirmDeleteTaskId, setConfirmDeleteTaskId] = useState<string | null>(
+    null,
+  );
+
+  const isTiming = Boolean(
+    task?.time_entries.some((e) => e.user_id === currentUserId && !e.ended_at),
+  );
+
+  useEffect(() => {
+    if (!isTiming) return;
+    const interval = setInterval(() => setNowMs(Date.now()), 5000);
+    return () => clearInterval(interval);
+  }, [isTiming]);
+
+  if (!task) return null;
+
+  const confirmDelete = confirmDeleteTaskId === task.id;
+
+  const meta = getDeadlineMeta(task.due_date, task.status);
+  const liveLoggedHours = calculateLoggedHours(task.time_entries, nowMs);
+  const doneSubtasks = task.subtasks.filter((s) => s.is_done).length;
+
+  const handleFieldUpdate = async (
+    field: "status" | "priority",
+    value: TaskStatus | TaskPriority,
+  ) => {
+    const res = await updateTaskAction({ id: task.id, [field]: value });
+    if (!res.ok) {
+      showToast(res.error, { variant: "error" });
+      return;
+    }
+    showToast(`Updated ${task.task_key} ${field}`);
+    onRefresh();
+  };
+
+  const handleToggleSubtask = async (subId: string, nextDone: boolean) => {
+    const res = await toggleSubtaskAction({
+      id: subId,
+      task_id: task.id,
+      is_done: nextDone,
+    });
+    if (!res.ok) {
+      showToast(res.error, { variant: "error" });
+      return;
+    }
+    onRefresh();
+  };
+
+  const handleAddSubtask = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newSubtaskTitle.trim()) return;
+    const res = await addSubtaskAction({
+      task_id: task.id,
+      title: newSubtaskTitle.trim(),
+    });
+    if (!res.ok) {
+      showToast(res.error, { variant: "error" });
+      return;
+    }
+    setNewSubtaskTitle("");
+    onRefresh();
+  };
+
+  const handleToggleTimer = async () => {
+    const res = await toggleTimerAction(task.id);
+    if (!res.ok) {
+      showToast(res.error, { variant: "error" });
+      return;
+    }
+    showToast(
+      res.data.running ? `Timer started for ${task.task_key}` : "Timer paused",
+    );
+    onRefresh();
+  };
+
+  const handleAddComment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!commentBody.trim()) return;
+    const res = await addCommentAction({
+      task_id: task.id,
+      body: commentBody.trim(),
+    });
+    if (!res.ok) {
+      showToast(res.error, { variant: "error" });
+      return;
+    }
+    setCommentBody("");
+    showToast("Comment posted");
+    onRefresh();
+  };
+
+  const handleDuplicate = async () => {
+    const res = await duplicateTaskAction(task.id);
+    if (!res.ok) {
+      showToast(res.error, { variant: "error" });
+      return;
+    }
+    showToast(`Duplicated as ${res.data.task_key}`);
+    onClose();
+    onRefresh();
+  };
+
+  const handleArchive = async () => {
+    const res = await updateTaskAction({ id: task.id, archived: true });
+    if (!res.ok) {
+      showToast(res.error, { variant: "error" });
+      return;
+    }
+    onClose();
+    onRefresh();
+    showToast(`Archived ${task.task_key}`, {
+      onUndo: async () => {
+        await updateTaskAction({ id: task.id, archived: false });
+        onRefresh();
+      },
+    });
+  };
+
+  const handleDelete = async () => {
+    const res = await deleteTaskAction(task.id);
+    if (!res.ok) {
+      showToast(res.error, { variant: "error" });
+      return;
+    }
+    onClose();
+    onRefresh();
+    showToast(`Deleted ${res.data.task_key}`);
+  };
+
+  return (
+    <Drawer
+      open={Boolean(task)}
+      onClose={onClose}
+      labelledBy="drawer-task-title"
+    >
+      <header className="flex items-start justify-between gap-4 pb-4 border-b border-light-outline-variant dark:border-dark-outline-variant">
+        <div className="flex flex-col gap-1 min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              {task.task_key}
+            </span>
+            <Badge className={getPriorityBadgeClass(task.priority)}>
+              {PRIORITY_LABELS[task.priority]}
+            </Badge>
+            <Badge className={meta.badgeClass} dotClass={meta.dotClass}>
+              {meta.label}
+            </Badge>
+          </div>
+          <h2
+            id="drawer-task-title"
+            className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface"
+          >
+            {task.title}
+          </h2>
+        </div>
+        <div className="flex items-center gap-1 shrink-0">
+          <Link
+            href={`/tasks/${task.id}`}
+            title="Open full task page"
+            className="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container"
+          >
+            <ExternalLink className="w-4 h-4" aria-hidden="true" />
+          </Link>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close panel"
+            className="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container cursor-pointer"
+          >
+            <X className="w-5 h-5" aria-hidden="true" />
+          </button>
+        </div>
+      </header>
+
+      <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        {task.description || "No description provided."}
+      </p>
+
+      <div className="grid grid-cols-2 gap-4 p-4 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant">
+        <div className="flex flex-col gap-1">
+          <label
+            htmlFor="drawer-status-select"
+            className="font-body text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant"
+          >
+            Status
+          </label>
+          <select
+            id="drawer-status-select"
+            value={task.status}
+            disabled={!canEdit}
+            onChange={(e) =>
+              handleFieldUpdate("status", e.target.value as TaskStatus)
+            }
+            className="rounded bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-2.5 py-1.5 text-body-sm"
+          >
+            {STATUS_ORDER.map((s) => (
+              <option key={s} value={s}>
+                {STATUS_LABELS[s]}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex flex-col gap-1">
+          <label
+            htmlFor="drawer-priority-select"
+            className="font-body text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant"
+          >
+            Priority
+          </label>
+          <select
+            id="drawer-priority-select"
+            value={task.priority}
+            disabled={!canEdit}
+            onChange={(e) =>
+              handleFieldUpdate("priority", e.target.value as TaskPriority)
+            }
+            className="rounded bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-2.5 py-1.5 text-body-sm"
+          >
+            {(["low", "medium", "high", "urgent"] as TaskPriority[]).map(
+              (p) => (
+                <option key={p} value={p}>
+                  {PRIORITY_LABELS[p]}
+                </option>
+              ),
+            )}
+          </select>
+        </div>
+
+        <div className="flex flex-col gap-1">
+          <span className="font-body text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            Timeline
+          </span>
+          <span className="font-body text-body-sm">
+            {getRunningText(task.start_date, task.created_at)}
+          </span>
+        </div>
+
+        <div className="flex flex-col gap-1">
+          <span className="font-body text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            Responsibility
+          </span>
+          <span className="font-body text-body-sm">
+            {task.responsibility?.title ?? task.project?.name ?? "General"}
+          </span>
+        </div>
+      </div>
+
+      {/* Assignees */}
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-body text-label-lg">
+            Assignees ({task.assignees.length})
+          </span>
+          {canEdit && (
+            <select
+              aria-label="Assign or unassign member"
+              value=""
+              onChange={async (e) => {
+                const uid = e.target.value;
+                if (!uid) return;
+                const res = await toggleAssigneeAction({
+                  task_id: task.id,
+                  user_id: uid,
+                });
+                if (res.ok) onRefresh();
+                else showToast(res.error, { variant: "error" });
+              }}
+              className="rounded bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant px-2 py-1 text-body-sm"
+            >
+              <option value="">+ Toggle assignee...</option>
+              {users.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {task.assignees.some((a) => a.id === u.id) ? "✓ " : ""}
+                  {u.full_name}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {task.assignees.map((u) => (
+            <span
+              key={u.id}
+              className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-body-sm"
+            >
+              <Avatar src={u.avatar_url} name={u.full_name} size="xs" />
+              <span>{u.full_name}</span>
+            </span>
+          ))}
+        </div>
+      </div>
+
+      {/* Progress & Timer */}
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center justify-between">
+          <span className="font-body text-label-lg">Progress</span>
+          <span className="font-mono text-mono-sm tabular-nums">
+            {task.progress}%
+          </span>
+        </div>
+        <div className="w-full h-2.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high overflow-hidden">
+          <div
+            className="h-full rounded-full bg-light-primary dark:bg-dark-primary transition-all duration-state-change"
+            style={{ width: `${task.progress}%` }}
+          />
+        </div>
+        <div className="flex items-center justify-between pt-1">
+          <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+            Time logged: {liveLoggedHours.toFixed(1)}h / {task.estimated_hours}h
+            est.
+          </span>
+          {canEdit && (
+            <button
+              type="button"
+              onClick={handleToggleTimer}
+              className={cn(
+                "inline-flex items-center gap-1.5 px-3 py-1 rounded border border-light-outline-variant dark:border-dark-outline-variant text-label-md cursor-pointer",
+                isTiming
+                  ? "bg-danger-container text-on-danger-container"
+                  : "bg-light-surface-container-low dark:bg-dark-surface-container",
+              )}
+            >
+              {isTiming ? (
+                <Pause className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <Play className="w-4 h-4" aria-hidden="true" />
+              )}
+              <span>{isTiming ? "Stop timer" : "Start timer"}</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Subtasks */}
+      <div className="flex flex-col gap-2">
+        <h3 className="font-body text-label-lg">
+          Subtasks ({doneSubtasks}/{task.subtasks.length})
+        </h3>
+        {task.subtasks.length > 0 ? (
+          task.subtasks.map((s) => (
+            <label
+              key={s.id}
+              className="flex items-center gap-2.5 p-2 rounded hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container cursor-pointer"
+            >
+              <input
+                type="checkbox"
+                checked={s.is_done}
+                disabled={!canEdit}
+                onChange={() => handleToggleSubtask(s.id, !s.is_done)}
+                className="rounded border-light-outline-variant text-light-primary focus:ring-light-primary"
+              />
+              <span
+                className={cn(
+                  "font-body text-body-md",
+                  s.is_done &&
+                    "line-through text-light-on-surface-variant dark:text-dark-on-surface-variant",
+                )}
+              >
+                {s.title}
+              </span>
+            </label>
+          ))
+        ) : (
+          <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            No subtasks added yet.
+          </p>
+        )}
+        {canEdit && (
+          <form onSubmit={handleAddSubtask} className="flex gap-2 pt-1">
+            <input
+              type="text"
+              value={newSubtaskTitle}
+              onChange={(e) => setNewSubtaskTitle(e.target.value)}
+              placeholder="Add subtask..."
+              className="flex-1 rounded bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant px-3 py-1.5 text-body-sm"
+            />
+            <Button type="submit" size="sm" variant="secondary">
+              Add
+            </Button>
+          </form>
+        )}
+      </div>
+
+      {/* Status History */}
+      <div className="flex flex-col gap-2 pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant">
+        <h3 className="font-body text-label-lg">Status history</h3>
+        {task.activity_logs.length > 0 ? (
+          task.activity_logs.slice(0, 5).map((h) => (
+            <p
+              key={h.id}
+              className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant"
+            >
+              {h.actor?.full_name ?? "System"} · {h.action}
+              {h.from_value && h.to_value
+                ? ` (${h.from_value} → ${h.to_value})`
+                : h.to_value
+                  ? ` (${h.to_value})`
+                  : ""}{" "}
+              · {formatRelativeTime(h.created_at)}
+            </p>
+          ))
+        ) : (
+          <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            Created {formatRelativeTime(task.created_at)}
+          </p>
+        )}
+      </div>
+
+      {/* Comments */}
+      <div className="flex flex-col gap-3 pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant">
+        <h3 className="font-body text-label-lg">
+          Comments ({task.comments.length})
+        </h3>
+        <div className="flex flex-col gap-2">
+          {task.comments.map((c) => (
+            <div
+              key={c.id}
+              className="p-2.5 rounded bg-light-surface-container-low dark:bg-dark-surface-container text-body-sm"
+            >
+              <span className="font-semibold">
+                {c.author?.full_name ?? "Member"}
+              </span>{" "}
+              ·{" "}
+              <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                {formatRelativeTime(c.created_at)}
+              </span>
+              <p className="mt-1">{c.body}</p>
+            </div>
+          ))}
+        </div>
+        {canEdit && (
+          <form onSubmit={handleAddComment} className="flex gap-2">
+            <input
+              type="text"
+              required
+              value={commentBody}
+              onChange={(e) => setCommentBody(e.target.value)}
+              placeholder="Write a comment..."
+              className="flex-1 rounded bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant px-3 py-1.5 text-body-sm"
+            />
+            <Button type="submit" size="sm">
+              Post
+            </Button>
+          </form>
+        )}
+      </div>
+
+      {canEdit && (
+        <footer className="mt-auto pt-4 border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Button variant="secondary" size="sm" onClick={handleDuplicate}>
+              <Copy className="w-4 h-4" aria-hidden="true" />
+              <span>Duplicate</span>
+            </Button>
+            <Button variant="secondary" size="sm" onClick={handleArchive}>
+              <Archive className="w-4 h-4" aria-hidden="true" />
+              <span>Archive</span>
+            </Button>
+          </div>
+
+          {confirmDelete ? (
+            <div className="flex items-center gap-1.5">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setConfirmDeleteTaskId(null)}
+              >
+                Cancel
+              </Button>
+              <Button variant="danger" size="sm" onClick={handleDelete}>
+                Confirm
+              </Button>
+            </div>
+          ) : (
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={() => setConfirmDeleteTaskId(task.id)}
+            >
+              <Trash2 className="w-4 h-4" aria-hidden="true" />
+              <span>Delete</span>
+            </Button>
+          )}
+        </footer>
+      )}
+    </Drawer>
+  );
+}

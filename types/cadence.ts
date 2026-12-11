@@ -1,0 +1,178 @@
+import type { AppRole, TaskPriority, TaskStatus, UserStatus } from "./database";
+
+export type PermissionKey =
+  | "manage_users"
+  | "manage_roles"
+  | "manage_team_tasks"
+  | "edit_own_tasks"
+  | "manage_duties"
+  | "read_only";
+
+export interface RoleRecord {
+  id: string;
+  name: string;
+  slug: AppRole;
+  description: string | null;
+  permissions: PermissionKey[];
+  memberCount?: number;
+  responsibilities?: ResponsibilityRecord[];
+}
+
+export interface ResponsibilityRecord {
+  id: string;
+  title: string;
+  description: string | null;
+  role_id: string | null;
+  user_id: string | null;
+}
+
+export interface ProfileRecord {
+  id: string;
+  full_name: string;
+  email: string;
+  avatar_url: string | null;
+  department: string | null;
+  phone: string | null;
+  joined_on: string;
+  status: UserStatus;
+  role_id: string | null;
+  manager_id: string | null;
+  capacity_limit: number;
+  role?: {
+    id: string;
+    name: string;
+    slug: AppRole;
+    permissions: PermissionKey[];
+  } | null;
+}
+
+export interface ProjectRecord {
+  id: string;
+  name: string;
+  description: string | null;
+  color: string;
+}
+
+export interface SubtaskRecord {
+  id: string;
+  task_id: string;
+  title: string;
+  is_done: boolean;
+  position: number;
+}
+
+export interface CommentRecord {
+  id: string;
+  task_id: string;
+  user_id: string | null;
+  body: string;
+  created_at: string;
+  author?: {
+    id: string;
+    full_name: string;
+    avatar_url: string | null;
+  } | null;
+}
+
+export interface ActivityLogRecord {
+  id: string;
+  task_id: string;
+  user_id: string | null;
+  action: string;
+  from_value: string | null;
+  to_value: string | null;
+  created_at: string;
+  actor?: {
+    id: string;
+    full_name: string;
+    avatar_url: string | null;
+  } | null;
+}
+
+export interface TimeEntryRecord {
+  id: string;
+  task_id: string;
+  user_id: string;
+  started_at: string;
+  ended_at: string | null;
+  notes: string | null;
+}
+
+export interface AttachmentRecord {
+  id: string;
+  task_id: string;
+  user_id: string | null;
+  file_name: string;
+  file_path: string;
+  content_type: string | null;
+  size_bytes: number | null;
+  created_at: string;
+  signedUrl?: string;
+}
+
+export interface TagRecord {
+  id: string;
+  name: string;
+  color: string | null;
+}
+
+export interface TaskRecord {
+  id: string;
+  task_key: string;
+  title: string;
+  description: string | null;
+  priority: TaskPriority;
+  status: TaskStatus;
+  progress: number;
+  start_date: string | null;
+  due_date: string | null;
+  completed_at: string | null;
+  estimated_hours: number;
+  logged_hours: number;
+  project_id: string | null;
+  project?: ProjectRecord | null;
+  responsibility_id: string | null;
+  responsibility?: ResponsibilityRecord | null;
+  created_by: string | null;
+  creator?: { id: string; full_name: string; avatar_url: string | null } | null;
+  reviewer_id: string | null;
+  reviewer?: { id: string; full_name: string; avatar_url: string | null } | null;
+  archived: boolean;
+  created_at: string;
+  updated_at: string;
+  assignees: ProfileRecord[];
+  tags: TagRecord[];
+  subtasks: SubtaskRecord[];
+  comments: CommentRecord[];
+  activity_logs: ActivityLogRecord[];
+  time_entries: TimeEntryRecord[];
+  attachments: AttachmentRecord[];
+}
+
+export interface NotificationRecord {
+  id: string;
+  user_id: string;
+  type: string;
+  message: string;
+  task_id: string | null;
+  is_read: boolean;
+  created_at: string;
+  task?: {
+    id: string;
+    task_key: string;
+    title: string;
+    due_date: string | null;
+    status: TaskStatus;
+  } | null;
+}
+
+export interface WorkspaceSettingsRecord {
+  id: string;
+  company_name: string;
+  default_capacity: number;
+  warn_approaching_hours: number;
+  notify_approaching: boolean;
+  notify_overdue: boolean;
+  notify_overload: boolean;
+  updated_at: string;
+}

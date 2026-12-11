@@ -1,0 +1,85 @@
+import { createServerClient } from "@supabase/ssr";
+import { NextResponse, type NextRequest } from "next/server";
+import type { Database } from "@/types/database";
+
+const PUBLIC_PATHS = ["/login", "/reset-password", "/auth/callback", "/auth/signout"];
+
+export async function updateSession(request: NextRequest) {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+  // Allow rendering a helpful configuration screen if env vars are not set yet
+  if (!url || !anonKey) {
+    return NextResponse.next({ request });
+  }
+
+  let supabaseResponse = NextResponse.next({ request });
+
+  const supabase = createServerClient<Database>(url, anonKey, {
+    cookies: {
+      getAll() {
+        return request.cookies.getAll();
+      },
+      setAll(cookiesToSet) {
+        cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
+        supabaseResponse = NextResponse.next({ request });
+        cookiesToSet.forEach(({ name, value, options }) =>
+          supabaseResponse.cookies.set(name, value, options),
+        );
+      },
+    },
+  });
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  const pathname = request.nextUrl.pathname;
+  const isPublicPath = PUBLIC_PATHS.some(
+    (p) => pathname === p || pathname.startsWith(`${p}/`),
+  );
+  const isApiRoute = pathname.startsWith("/api/");
+
+  if (!user && !isPublicPath && !isApiRoute) {
+    const loginUrl = request.nextUrl.clone();
+    loginUrl.pathname = "/login";
+    loginUrl.searchParams.set("next", pathname);
+    return NextResponse.redirect(loginUrl);
+  }
+
+  if (user && (pathname === "/login" || pathname === "/")) {
+    const dashboardUrl = request.nextUrl.clone();
+    dashboardUrl.pathname = "/dashboard";
+    dashboardUrl.search = "";
+    return NextResponse.redirect(dashboardUrl);
+  }
+
+  // Role-based route guard: only Admin / Manager / Team Lead / Member / Viewer checks
+  if (user && (pathname.startsWith("/settings") || pathname.startsWith("/roles"))) {
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("status, role:roles(slug)")
+      .eq("id", user.id)
+      .single();
+
+    const roleObj = Array.isArray(profile?.role) ? profile.role[0] : profile?.role;
+    const slug = roleObj?.slug;
+
+    if (profile?.status === "inactive") {
+      await supabase.auth.signOut();
+      const loginUrl = request.nextUrl.clone();
+      loginUrl.pathname = "/login";
+      loginUrl.searchParams.set("error", "inactive");
+      return NextResponse.redirect(loginUrl);
+    }
+
+    // Viewers cannot access workspace settings admin page
+    if (pathname.startsWith("/settings") && slug === "viewer") {
+      const dashUrl = request.nextUrl.clone();
+      dashUrl.pathname = "/dashboard";
+      return NextResponse.redirect(dashUrl);
+    }
+  }
+
+  return supabaseResponse;
+}
