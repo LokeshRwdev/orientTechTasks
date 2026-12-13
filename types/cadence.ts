@@ -153,6 +153,9 @@ export interface TagRecord {
 export interface TaskRecord {
   id: string;
   task_key: string;
+  is_group: boolean;
+  parent_task_id: string | null;
+  parentGroup: Pick<TaskRecord, "id" | "task_key" | "title"> | null;
   title: string;
   description: string | null;
   priority: TaskPriority;
@@ -181,6 +184,7 @@ export interface TaskRecord {
   activity_logs: ActivityLogRecord[];
   time_entries: TimeEntryRecord[];
   attachments: AttachmentRecord[];
+  groupMembers: TaskRecord[];
 }
 
 export interface NotificationRecord {

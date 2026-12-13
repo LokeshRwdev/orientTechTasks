@@ -19,7 +19,7 @@ import type {
   TimeEntryRecord,
   WorkspaceSettingsRecord,
 } from "@/types/cadence";
-import type { AppRole } from "@/types/database";
+import type { AppRole, TaskPriority } from "@/types/database";
 import type { Database } from "@/types/database";
 
 function pickSingle<T>(val: T | T[] | null | undefined): T | null {
@@ -150,6 +150,9 @@ function mapTaskRow(
   return {
     id: row.id,
     task_key: row.task_key,
+    is_group: Boolean(row.is_group),
+    parent_task_id: row.parent_task_id ?? null,
+    parentGroup: null,
     title: row.title,
     description: row.description ?? null,
     priority: row.priority,
@@ -190,8 +193,92 @@ function mapTaskRow(
     activity_logs,
     time_entries,
     attachments,
+    groupMembers: [],
   };
 }
+
+function hydrateTaskGroups(tasks: TaskRecord[]): TaskRecord[] {
+  const tasksById = new Map(tasks.map((task) => [task.id, task]));
+
+  for (const task of tasks) {
+    if (!task.parent_task_id) continue;
+    const group = tasksById.get(task.parent_task_id);
+    if (group?.is_group) {
+      group.groupMembers.push(task);
+      task.parentGroup = { id: group.id, task_key: group.task_key, title: group.title };
+    }
+  }
+
+  const priorityRank: Record<TaskPriority, number> = {
+    low: 0,
+    medium: 1,
+    high: 2,
+    urgent: 3,
+  };
+
+  for (const group of tasks) {
+    if (!group.is_group) continue;
+    const members = group.groupMembers;
+    if (members.length === 0) continue;
+
+    const incomplete = members.filter((member) => member.status !== "done");
+    group.status = incomplete.length === 0
+      ? "done"
+      : incomplete.some((member) => member.status === "blocked")
+        ? "blocked"
+        : incomplete.every((member) => member.status === "in_review")
+          ? "in_review"
+          : incomplete.every((member) => member.status === "todo")
+            ? "todo"
+            : "in_progress";
+    group.progress = Math.round(
+      members.reduce((total, member) => total + member.progress, 0) / members.length,
+    );
+    group.priority = members.reduce<TaskPriority>((highest, member) =>
+      priorityRank[member.priority] > priorityRank[highest]
+        ? member.priority
+        : highest,
+    "low");
+    group.start_date = members
+      .map((member) => member.start_date)
+      .filter((date): date is string => Boolean(date))
+      .sort()[0] ?? null;
+    group.due_date = members
+      .map((member) => member.due_date)
+      .filter((date): date is string => Boolean(date))
+      .sort()[0] ?? null;
+    group.estimated_hours = members.reduce(
+      (total, member) => total + member.estimated_hours,
+      0,
+    );
+    group.logged_hours = members.reduce(
+      (total, member) => total + member.logged_hours,
+      0,
+    );
+    group.assignees = Array.from(
+      new Map(
+        members.flatMap((member) => member.assignees).map((person) => [person.id, person]),
+      ).values(),
+    );
+  }
+
+  return tasks;
+}
+
+const TASK_SELECT = `
+  *,
+  project:projects(id, name, description, color),
+  responsibility:responsibilities(id, title, description, role_id, user_id),
+  creator:profiles!tasks_created_by_fkey(id, full_name, avatar_url),
+  reviewer:profiles!tasks_reviewer_id_fkey(id, full_name, avatar_url),
+  task_assignees(user_id),
+  task_tags(tag:tags(id, name, color)),
+  subtasks(id, task_id, title, is_done, position),
+  comments(id, task_id, user_id, body, created_at),
+  activity_logs(id, task_id, user_id, action, from_value, to_value, created_at),
+  time_entries(id, task_id, user_id, started_at, ended_at, notes),
+  task_attachments(id, task_id, user_id, file_name, file_path, content_type, size_bytes, created_at)
+`;
 
 export async function getProfiles(): Promise<ProfileRecord[]> {
   const supabase = await createClient();
@@ -265,22 +352,7 @@ export async function getTasks(includeArchived = false): Promise<TaskRecord[]> {
 
   let query = supabase
     .from("tasks")
-    .select(
-      `
-      *,
-      project:projects(id, name, description, color),
-      responsibility:responsibilities(id, title, description, role_id, user_id),
-      creator:profiles!tasks_created_by_fkey(id, full_name, avatar_url),
-      reviewer:profiles!tasks_reviewer_id_fkey(id, full_name, avatar_url),
-      task_assignees(user_id),
-      task_tags(tag:tags(id, name, color)),
-      subtasks(id, task_id, title, is_done, position),
-      comments(id, task_id, user_id, body, created_at),
-      activity_logs(id, task_id, user_id, action, from_value, to_value, created_at),
-      time_entries(id, task_id, user_id, started_at, ended_at, notes),
-      task_attachments(id, task_id, user_id, file_name, file_path, content_type, size_bytes, created_at)
-    `,
-    )
+    .select(TASK_SELECT)
     .order("created_at", { ascending: false });
 
   if (!includeArchived) {
@@ -290,7 +362,7 @@ export async function getTasks(includeArchived = false): Promise<TaskRecord[]> {
   const { data, error } = await query;
   if (error || !data) return [];
 
-  const tasks = data.map((row) => mapTaskRow(row, profilesMap));
+  const tasks = hydrateTaskGroups(data.map((row) => mapTaskRow(row, profilesMap)));
   const allPaths = tasks.flatMap((t) => t.attachments.map((a) => a.file_path));
 
   if (allPaths.length > 0) {
@@ -324,28 +396,39 @@ export async function getTaskById(taskId: string): Promise<TaskRecord | null> {
 
   const { data, error } = await supabase
     .from("tasks")
-    .select(
-      `
-      *,
-      project:projects(id, name, description, color),
-      responsibility:responsibilities(id, title, description, role_id, user_id),
-      creator:profiles!tasks_created_by_fkey(id, full_name, avatar_url),
-      reviewer:profiles!tasks_reviewer_id_fkey(id, full_name, avatar_url),
-      task_assignees(user_id),
-      task_tags(tag:tags(id, name, color)),
-      subtasks(id, task_id, title, is_done, position),
-      comments(id, task_id, user_id, body, created_at),
-      activity_logs(id, task_id, user_id, action, from_value, to_value, created_at),
-      time_entries(id, task_id, user_id, started_at, ended_at, notes),
-      task_attachments(id, task_id, user_id, file_name, file_path, content_type, size_bytes, created_at)
-    `,
-    )
+    .select(TASK_SELECT)
     .eq("id", taskId)
     .single();
 
   if (error || !data) return null;
 
-  const task = mapTaskRow(rowOrData(data), profilesMap);
+  const baseTask = mapTaskRow(rowOrData(data), profilesMap);
+  let task = baseTask;
+
+  if (baseTask.is_group) {
+    const { data: memberRows } = await supabase
+      .from("tasks")
+      .select(TASK_SELECT)
+      .eq("parent_task_id", baseTask.id)
+      .order("created_at", { ascending: true });
+    task = hydrateTaskGroups([
+      baseTask,
+      ...(memberRows ?? []).map((row) => mapTaskRow(row, profilesMap)),
+    ])[0];
+  } else if (baseTask.parent_task_id) {
+    const { data: parentGroup } = await supabase
+      .from("tasks")
+      .select("id, task_key, title, is_group")
+      .eq("id", baseTask.parent_task_id)
+      .maybeSingle();
+    if (parentGroup?.is_group) {
+      baseTask.parentGroup = {
+        id: parentGroup.id,
+        task_key: parentGroup.task_key,
+        title: parentGroup.title,
+      };
+    }
+  }
 
   // Generate short-lived signed URLs for task attachments
   if (task.attachments.length > 0) {

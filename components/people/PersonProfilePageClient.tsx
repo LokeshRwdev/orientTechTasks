@@ -65,7 +65,7 @@ export function PersonProfilePageClient({
   const memberTasks = useMemo(
     () =>
       tasks.filter(
-        (t) => !t.archived && t.assignees.some((a) => a.id === person.id),
+        (t) => !t.archived && !t.is_group && t.assignees.some((a) => a.id === person.id),
       ),
     [tasks, person.id],
   );
