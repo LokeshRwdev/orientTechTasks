@@ -20,6 +20,8 @@ async function TasksContent() {
     getNotifications(ctx.userId),
   ]);
 
+  const serverNowIso = new Date().toISOString();
+
   return (
     <TasksClient
       currentUser={ctx.profile}
@@ -30,6 +32,7 @@ async function TasksContent() {
       notifications={notifications}
       canCreateTask={canCreateOrAssignTasks(ctx)}
       canEditTasks={ctx.roleSlug !== "viewer"}
+      serverNowIso={serverNowIso}
     />
   );
 }

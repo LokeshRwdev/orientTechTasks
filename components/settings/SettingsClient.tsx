@@ -1,19 +1,23 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Moon, Sun } from "lucide-react";
+import { Camera, Moon, Sun, Upload, X } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { Button } from "@/components/ui/Button";
+import { Avatar } from "@/components/ui/Avatar";
 import { Card } from "@/components/ui/Card";
 import { useTheme } from "@/components/providers/ThemeProvider";
 import { useToast } from "@/components/providers/ToastProvider";
+import { PhoneForm, UpdatePasswordForm } from "@/components/account/AccountForms";
 import { updateWorkspaceSettingsAction } from "@/actions/settings";
 import {
   markAllNotificationsReadAction,
   markNotificationReadAction,
 } from "@/actions/notifications";
 import { cn } from "@/lib/utils";
+import { AVATAR_ACCEPT_ATTR, validateAvatarFile } from "@/lib/storage";
+import { getMaxImageUploadMb } from "@/lib/supabase/env";
 import type {
   NotificationRecord,
   ProfileRecord,
@@ -40,7 +44,7 @@ export function SettingsClient({
   const { showToast } = useToast();
 
   const [companyName, setCompanyName] = useState(
-    settings?.company_name ?? "cadences Technologies",
+    settings?.company_name ?? "OTgrip Tasks",
   );
   const [defaultCapacity, setDefaultCapacity] = useState(
     settings?.default_capacity ?? 5,
@@ -55,6 +59,43 @@ export function SettingsClient({
     settings?.notify_overload ?? true,
   );
   const [saving, setSaving] = useState(false);
+  const [avatarUploading, setAvatarUploading] = useState(false);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
+
+  const handleAvatarUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    const validationError = validateAvatarFile(file);
+    if (validationError) {
+      showToast(validationError, { variant: "error" });
+      event.target.value = "";
+      return;
+    }
+
+    setAvatarUploading(true);
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      const response = await fetch(`/api/people/${currentUser.id}/avatar`, {
+        method: "POST",
+        body,
+      });
+      const result = (await response.json()) as { error?: string };
+      if (!response.ok) throw new Error(result.error || "Failed to update profile picture");
+
+      showToast("Profile picture updated");
+      router.refresh();
+    } catch (error) {
+      showToast(
+        error instanceof Error ? error.message : "Failed to update profile picture",
+        { variant: "error" },
+      );
+    } finally {
+      setAvatarUploading(false);
+      event.target.value = "";
+    }
+  };
 
   const persistSettings = async (
     overrides?: Partial<WorkspaceSettingsRecord>,
@@ -97,14 +138,13 @@ export function SettingsClient({
       }}
       canCreateTask={canCreateTask}
     >
-      <div className="max-w-3xl w-full mx-auto flex flex-col gap-6">
+      <div className="max-w-3xl w-full mx-auto flex flex-col gap-5 sm:gap-6">
         <div className="flex items-center justify-between gap-4">
           <div>
-            <h1 className="font-headline text-headline-lg">
-              Workspace settings
-            </h1>
+            <h1 className="font-headline text-headline-lg">Settings</h1>
             <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Configure company profile, theme polarity, and deadline alerts.
+              Manage your account security, company profile, appearance, and
+              deadline alerts.
             </p>
           </div>
           <form action="/auth/signout" method="post">
@@ -114,8 +154,98 @@ export function SettingsClient({
           </form>
         </div>
 
+        {/* My Account & Security (available to every signed-in user) */}
+        <Card className="p-4 sm:p-6 flex flex-col gap-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-headline text-headline-md">
+                My account &amp; security
+              </h2>
+              <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Update your contact phone number or change your sign-in password.
+              </p>
+            </div>
+            <span className="font-body text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              {currentUser.email}
+            </span>
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center gap-4 border-b border-light-outline-variant dark:border-dark-outline-variant pb-5">
+            <div className="relative self-start">
+              <Avatar src={currentUser.avatar_url} name={currentUser.full_name} size="2xl" />
+              <span className="absolute -bottom-1 -right-1 inline-flex items-center justify-center w-8 h-8 rounded-full bg-light-primary dark:bg-dark-primary text-white border-2 border-light-surface dark:border-dark-surface">
+                <Camera className="w-4 h-4" aria-hidden="true" />
+              </span>
+            </div>
+            <div className="flex-1 min-w-0">
+              <h3 className="font-headline text-title-md">Profile picture</h3>
+              <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
+                Choose a JPG, PNG, WebP, or GIF image. Maximum size is {getMaxImageUploadMb()} MB.
+              </p>
+            </div>
+            <input
+              ref={avatarInputRef}
+              type="file"
+              accept={AVATAR_ACCEPT_ATTR}
+              onChange={handleAvatarUpload}
+              className="sr-only"
+              aria-label="Choose profile picture"
+            />
+            <div className="flex items-center gap-2 sm:ml-auto">
+              {currentUser.avatar_url && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={avatarUploading}
+                  onClick={async () => {
+                    setAvatarUploading(true);
+                    try {
+                      const response = await fetch(`/api/people/${currentUser.id}/avatar`, { method: "DELETE" });
+                      const result = (await response.json()) as { error?: string };
+                      if (!response.ok) throw new Error(result.error || "Failed to remove profile picture");
+                      showToast("Profile picture removed");
+                      router.refresh();
+                    } catch (error) {
+                      showToast(error instanceof Error ? error.message : "Failed to remove profile picture", { variant: "error" });
+                    } finally {
+                      setAvatarUploading(false);
+                    }
+                  }}
+                >
+                  <X className="w-4 h-4" aria-hidden="true" />
+                  Remove
+                </Button>
+              )}
+              <Button
+                type="button"
+                disabled={avatarUploading}
+                onClick={() => avatarInputRef.current?.click()}
+              >
+                <Upload className="w-4 h-4" aria-hidden="true" />
+                {avatarUploading ? "Updating..." : currentUser.avatar_url ? "Change picture" : "Add picture"}
+              </Button>
+            </div>
+          </div>
+
+          <PhoneForm
+            key={currentUser.phone ?? ""}
+            initialPhone={currentUser.phone}
+            onSaved={() => router.refresh()}
+          />
+
+          <div className="border-t border-light-outline-variant dark:border-dark-outline-variant pt-4 flex flex-col gap-3">
+            <div>
+              <h3 className="font-headline text-title-md">Change password</h3>
+              <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Choose a new password with at least 8 characters.
+              </p>
+            </div>
+            <UpdatePasswordForm />
+          </div>
+        </Card>
+
         {/* Company Profile */}
-        <Card className="p-6 flex flex-col gap-4">
+        <Card className="p-4 sm:p-6 flex flex-col gap-4">
           <h2 className="font-headline text-headline-md">Company profile</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="flex flex-col gap-1.5">
@@ -167,11 +297,11 @@ export function SettingsClient({
         </Card>
 
         {/* Appearance */}
-        <Card className="p-6 flex flex-col gap-4">
+        <Card className="p-4 sm:p-6 flex flex-col gap-4">
           <h2 className="font-headline text-headline-md">Appearance</h2>
           <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
             Switch between Light mode and Carbon Black Dark mode across all
-            cadences screens.
+            OTgrip Tasks screens.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <button
@@ -210,7 +340,7 @@ export function SettingsClient({
         </Card>
 
         {/* Notification Preferences */}
-        <Card className="p-6 flex flex-col gap-4">
+        <Card className="p-4 sm:p-6 flex flex-col gap-4">
           <h2 className="font-headline text-headline-md">
             Deadline &amp; reminder notifications
           </h2>

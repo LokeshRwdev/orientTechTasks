@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { canCreateOrAssignTasks, requireAuth } from "@/lib/auth";
 import {
   getNotifications,
+  getEventLogsForTask,
   getProfiles,
   getTaskById,
   getTasks,
@@ -17,14 +18,16 @@ async function TaskDetailContent({
 }) {
   const { id } = await params;
   const ctx = await requireAuth();
-  const [task, allTasks, users, notifications] = await Promise.all([
+  const [task, allTasks, users, notifications, linkedEvents] = await Promise.all([
     getTaskById(id),
     getTasks(false),
     getProfiles(),
     getNotifications(ctx.userId),
+    getEventLogsForTask(id),
   ]);
 
   if (!task) notFound();
+  const serverNowIso = new Date().toISOString();
 
   return (
     <TaskDetailPageClient
@@ -33,8 +36,10 @@ async function TaskDetailContent({
       allTasks={allTasks.map((t) => ({ id: t.id, task_key: t.task_key, title: t.title }))}
       users={users}
       notifications={notifications}
+      linkedEvents={linkedEvents}
       canEdit={ctx.roleSlug !== "viewer"}
       canCreateTask={canCreateOrAssignTasks(ctx)}
+      serverNowIso={serverNowIso}
     />
   );
 }

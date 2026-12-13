@@ -1,6 +1,29 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getAuthContext } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { getAttachmentsBucket } from "@/lib/supabase/env";
+import { getFileExtension, validateAttachmentFile } from "@/lib/storage";
+
+const EXT_FALLBACK_MIME: Record<string, string> = {
+  pdf: "application/pdf",
+  txt: "text/plain",
+  csv: "text/csv",
+  md: "text/markdown",
+  json: "application/json",
+  doc: "application/msword",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  xls: "application/vnd.ms-excel",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ppt: "application/vnd.ms-powerpoint",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  zip: "application/zip",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+  gif: "image/gif",
+  svg: "image/svg+xml",
+};
 
 export async function POST(
   request: NextRequest,
@@ -21,18 +44,25 @@ export async function POST(
   if (!(file instanceof File)) {
     return NextResponse.json({ error: "No file provided" }, { status: 400 });
   }
-  if (file.size > 10 * 1024 * 1024) {
-    return NextResponse.json({ error: "File exceeds 10MB limit" }, { status: 400 });
+
+  const validationError = validateAttachmentFile(file);
+  if (validationError) {
+    return NextResponse.json({ error: validationError }, { status: 400 });
   }
 
+  const bucket = getAttachmentsBucket();
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-  const filePath = `${taskId}/${Date.now()}-${safeName}`;
+  const filePath = `${taskId}/${Date.now()}-${crypto.randomUUID()}-${safeName}`;
+  const ext = getFileExtension(file.name);
+  const resolvedType =
+    file.type || EXT_FALLBACK_MIME[ext] || "application/octet-stream";
+
   const supabase = await createClient();
 
   const { error: uploadErr } = await supabase.storage
-    .from("task-attachments")
+    .from(bucket)
     .upload(filePath, file, {
-      contentType: file.type || "application/octet-stream",
+      contentType: resolvedType,
       upsert: false,
     });
 
@@ -47,21 +77,38 @@ export async function POST(
       user_id: ctx.userId,
       file_name: file.name,
       file_path: filePath,
-      content_type: file.type || null,
+      content_type: resolvedType,
       size_bytes: file.size,
     })
     .select("*")
     .single();
 
   if (insertErr) {
+    const { error: cleanupError } = await supabase.storage
+      .from(bucket)
+      .remove([filePath]);
+    if (cleanupError) {
+      console.error(
+        "Failed to clean up task attachment after database insert failure",
+        cleanupError,
+      );
+    }
     return NextResponse.json({ error: insertErr.message }, { status: 400 });
   }
 
-  const { data: signed } = await supabase.storage
-    .from("task-attachments")
+  const { data: signed, error: signedUrlError } = await supabase.storage
+    .from(bucket)
     .createSignedUrl(filePath, 3600);
+  if (signedUrlError) {
+    console.error(
+      "Failed to create a signed URL for uploaded task attachment",
+      signedUrlError,
+    );
+  }
 
-  return NextResponse.json({ attachment: { ...record, signedUrl: signed?.signedUrl } });
+  return NextResponse.json({
+    attachment: { ...record, signedUrl: signed?.signedUrl },
+  });
 }
 
 export async function DELETE(
@@ -83,6 +130,7 @@ export async function DELETE(
     return NextResponse.json({ error: "attachmentId required" }, { status: 400 });
   }
 
+  const bucket = getAttachmentsBucket();
   const supabase = await createClient();
   const { data: row } = await supabase
     .from("task_attachments")
@@ -95,7 +143,13 @@ export async function DELETE(
     return NextResponse.json({ error: "Attachment not found" }, { status: 404 });
   }
 
-  await supabase.storage.from("task-attachments").remove([row.file_path]);
+  const { error: storageError } = await supabase.storage
+    .from(bucket)
+    .remove([row.file_path]);
+  if (storageError) {
+    return NextResponse.json({ error: storageError.message }, { status: 400 });
+  }
+
   const { error } = await supabase
     .from("task_attachments")
     .delete()

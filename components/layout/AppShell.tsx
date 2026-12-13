@@ -5,13 +5,13 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Bell,
+  CalendarDays,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   LayoutDashboard,
   Layers,
   LogOut,
-  Menu,
   Moon,
   Plus,
   Search,
@@ -38,11 +38,37 @@ interface AppShellProps {
 }
 
 const NAV_ITEMS = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/tasks", label: "Tasks", icon: CheckCircle2 },
-  { href: "/people", label: "People & Team", icon: Users },
-  { href: "/roles", label: "Roles & Duties", icon: ShieldCheck },
-  { href: "/settings", label: "Settings", icon: Settings },
+  {
+    href: "/dashboard",
+    label: "Dashboard",
+    shortLabel: "Dashboard",
+    icon: LayoutDashboard,
+  },
+  { href: "/tasks", label: "Tasks", shortLabel: "Tasks", icon: CheckCircle2 },
+  {
+    href: "/people",
+    label: "People & Team",
+    shortLabel: "People",
+    icon: Users,
+  },
+  {
+    href: "/events",
+    label: "Events",
+    shortLabel: "Events",
+    icon: CalendarDays,
+  },
+  // {
+  //   href: "/roles",
+  //   label: "Roles & Duties",
+  //   shortLabel: "Roles",
+  //   icon: ShieldCheck,
+  // },
+  {
+    href: "/settings",
+    label: "Settings",
+    shortLabel: "Settings",
+    icon: Settings,
+  },
 ];
 
 export function AppShell({
@@ -60,7 +86,7 @@ export function AppShell({
   const router = useRouter();
   const { theme, toggleTheme } = useTheme();
   const [collapsed, setCollapsed] = useState(false);
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [localSearch, setLocalSearch] = useState("");
@@ -70,6 +96,10 @@ export function AppShell({
 
   const effectiveSearch = searchQuery !== undefined ? searchQuery : localSearch;
   const unreadCount = notifications.filter((n) => !n.is_read).length;
+
+  useEffect(() => {
+    if (mobileSearchOpen) searchInputRef.current?.focus();
+  }, [mobileSearchOpen]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -96,7 +126,7 @@ export function AppShell({
       } else if (e.key === "Escape") {
         setNotifOpen(false);
         setProfileMenuOpen(false);
-        setMobileOpen(false);
+        setMobileSearchOpen(false);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -133,27 +163,17 @@ export function AppShell({
     }
   };
 
-  const displayName = currentUser?.full_name ?? "cadences User";
+  const displayName = currentUser?.full_name ?? "OTgrip Tasks User";
   const displayRole = currentUser?.role?.name ?? "Member";
 
   return (
     <div className="min-h-screen flex bg-light-surface dark:bg-dark-surface">
-      {/* Mobile Sidebar Backdrop */}
-      {mobileOpen && (
-        <div
-          className="fixed inset-0 bg-light-on-surface/40 z-30 lg:hidden"
-          onClick={() => setMobileOpen(false)}
-          aria-hidden="true"
-        />
-      )}
-
-      {/* Collapsible Left Sidebar */}
+      {/* Desktop Collapsible Left Sidebar */}
       <aside
         id="app-sidebar"
         className={cn(
-          "fixed lg:sticky top-0 left-0 z-40 h-screen bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-r border-light-outline-variant dark:border-dark-outline-variant flex flex-col justify-between transition-all duration-surface-enter ease-surface-enter shrink-0",
+          "hidden lg:flex sticky top-0 left-0 z-40 h-screen bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-r border-light-outline-variant dark:border-dark-outline-variant flex-col justify-between transition-all duration-surface-enter ease-surface-enter shrink-0",
           collapsed ? "w-16" : "w-60",
-          mobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0",
         )}
       >
         <div className="flex flex-col gap-6 p-4">
@@ -168,7 +188,7 @@ export function AppShell({
               </span>
               {!collapsed && (
                 <span className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface tracking-tight">
-                  cadences
+                  OTgrip Tasks
                 </span>
               )}
             </Link>
@@ -199,7 +219,6 @@ export function AppShell({
                 <Link
                   key={item.href}
                   href={item.href}
-                  onClick={() => setMobileOpen(false)}
                   aria-current={isActive ? "page" : undefined}
                   title={collapsed ? item.label : undefined}
                   className={cn(
@@ -245,17 +264,30 @@ export function AppShell({
       {/* Main Column */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Utility Bar */}
-        <header className="sticky top-0 z-20 h-16 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-b border-light-outline-variant dark:border-dark-outline-variant px-6 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 flex-1 max-w-md min-w-0">
+        <header className="sticky top-0 z-20 h-16 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-b border-light-outline-variant dark:border-dark-outline-variant px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-3 flex-1 max-w-md min-w-0">
+            <Link
+              href="/dashboard"
+              aria-label="OTgrip Tasks home"
+              className="lg:hidden inline-flex items-center gap-2 shrink-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
+            >
+              <span className="w-8 h-8 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center shrink-0">
+                <Layers className="w-5 h-5" aria-hidden="true" />
+              </span>
+              <span className="hidden sm:inline font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface tracking-tight">
+                OTgrip Tasks
+              </span>
+            </Link>
             <button
               type="button"
-              onClick={() => setMobileOpen(true)}
-              aria-label="Open navigation menu"
-              className="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container shrink-0"
+              onClick={() => setMobileSearchOpen((open) => !open)}
+              aria-label={mobileSearchOpen ? "Close search" : "Open search"}
+              aria-expanded={mobileSearchOpen}
+              className="sm:hidden inline-flex items-center justify-center w-9 h-9 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container shrink-0"
             >
-              <Menu className="w-[22px] h-[22px]" aria-hidden="true" />
+              <Search className="w-5 h-5" aria-hidden="true" />
             </button>
-            <div className="relative flex-1 min-w-0">
+            <div className="relative hidden sm:block flex-1 min-w-0">
               <Search
                 className="w-[18px] h-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
                 aria-hidden="true"
@@ -276,7 +308,28 @@ export function AppShell({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          {mobileSearchOpen && (
+            <div className="sm:hidden absolute top-full left-0 right-0 p-3 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-b border-light-outline-variant dark:border-dark-outline-variant shadow-md">
+              <div className="relative">
+                <Search
+                  className="w-[18px] h-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  ref={searchInputRef}
+                  type="search"
+                  value={effectiveSearch}
+                  onChange={(e) => handleSearchInput(e.target.value)}
+                  onKeyDown={handleSearchKeyDown}
+                  placeholder="Search tasks, people, or tags..."
+                  aria-label="Global search"
+                  className="w-full pl-9 pr-3 py-2.5 rounded bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant focus:outline-none focus:ring-2 focus:ring-light-primary dark:focus:ring-dark-primary"
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="flex items-center gap-0.5 sm:gap-3 shrink-0">
             {canCreateTask && (
               <button
                 type="button"
@@ -284,10 +337,11 @@ export function AppShell({
                   if (onOpenNewTask) onOpenNewTask();
                   else router.push("/tasks?new=1");
                 }}
-                className="shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-body text-label-lg hover:bg-light-primary-container dark:hover:bg-dark-primary-container dark:hover:text-dark-on-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary transition-colors duration-state-change ease-state-change cursor-pointer"
+                aria-label="New task"
+                className="shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-1.5 w-9 h-9 sm:w-auto sm:h-auto sm:px-3.5 sm:py-2 rounded bg-light-primary dark:bg-dark-primary text-white font-body text-label-lg hover:bg-light-primary-container dark:hover:bg-dark-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary transition-colors duration-state-change ease-state-change cursor-pointer"
               >
                 <Plus className="w-[18px] h-[18px]" aria-hidden="true" />
-                <span>New task</span>
+                <span className="hidden sm:inline">New task</span>
               </button>
             )}
 
@@ -310,7 +364,7 @@ export function AppShell({
               </button>
 
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-80 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-md shadow-[var(--cadences-shadow-overlay)] p-3 z-50">
+                <div className="absolute right-0 mt-2 w-[min(20rem,calc(100vw-1.5rem))] sm:w-80 max-sm:fixed max-sm:right-3 max-sm:top-20 max-sm:mt-0 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-md shadow-[var(--cadence-shadow-overlay)] p-3 z-50">
                   <div className="flex items-center justify-between pb-2 mb-2 border-b border-light-outline-variant dark:border-dark-outline-variant">
                     <span className="font-body text-label-lg text-light-on-surface dark:text-dark-on-surface">
                       Deadline alerts
@@ -409,7 +463,7 @@ export function AppShell({
                 />
               </button>
               {profileMenuOpen && (
-                <div className="absolute right-0 mt-2 w-56 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-md shadow-[var(--cadences-shadow-overlay)] p-2 z-50 flex flex-col gap-1">
+                <div className="absolute right-0 mt-2 w-56 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-md shadow-[var(--cadence-shadow-overlay)] p-2 z-50 flex flex-col gap-1">
                   <div className="px-2.5 py-2 border-b border-light-outline-variant dark:border-dark-outline-variant">
                     <p className="font-body text-label-lg text-light-on-surface dark:text-dark-on-surface truncate">
                       {displayName}
@@ -450,10 +504,55 @@ export function AppShell({
         </header>
 
         {/* Main Workspace */}
-        <main className="flex-1 p-6 pb-24 max-w-[1440px] w-full mx-auto flex flex-col gap-6">
+        <main className="flex-1 p-4 pb-24 sm:p-6 sm:pb-24 lg:pb-8 max-w-[1440px] w-full mx-auto flex flex-col gap-5 sm:gap-6">
           {children}
         </main>
       </div>
+
+      {/* Mobile & Tablet Bottom Navigation Bar */}
+      <nav
+        aria-label="Mobile navigation"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-light-surface-container-lowest/95 dark:bg-dark-surface-container-low/95 backdrop-blur-md border-t border-light-outline-variant dark:border-dark-outline-variant pb-[env(safe-area-inset-bottom)]"
+      >
+        <div className="grid grid-cols-5 h-16 px-1">
+          {NAV_ITEMS.map((item) => {
+            const isActive =
+              pathname === item.href || pathname.startsWith(`${item.href}/`);
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={isActive ? "page" : undefined}
+                className={cn(
+                  "flex flex-col items-center justify-center gap-1 min-w-0 rounded transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary",
+                  isActive
+                    ? "text-light-on-secondary-container dark:text-dark-on-secondary-container"
+                    : "text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface",
+                )}
+              >
+                <span
+                  className={cn(
+                    "inline-flex items-center justify-center px-3 py-1 rounded-full transition-colors duration-state-change",
+                    isActive &&
+                      "bg-light-secondary-container dark:bg-dark-secondary-container",
+                  )}
+                >
+                  <Icon className="w-[18px] h-[18px]" aria-hidden="true" />
+                </span>
+                <span
+                  className={cn(
+                    "font-body text-label-sm leading-none truncate max-w-full px-0.5",
+                    isActive && "font-semibold",
+                  )}
+                >
+                  {item.shortLabel}
+                </span>
+              </Link>
+            );
+          })}
+        </div>
+      </nav>
     </div>
   );
 }

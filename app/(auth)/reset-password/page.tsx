@@ -45,7 +45,7 @@ export default function ResetPasswordPage() {
             <Layers className="w-5 h-5" aria-hidden="true" />
           </span>
           <span className="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">
-            cadences
+            OTgrip Tasks
           </span>
         </div>
 
@@ -108,7 +108,7 @@ export default function ResetPasswordPage() {
           <button
             type="submit"
             disabled={form.formState.isSubmitting}
-            className="w-full py-2.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-body text-label-lg hover:bg-light-primary-container transition-colors duration-state-change cursor-pointer"
+            className="w-full py-2.5 rounded bg-light-primary dark:bg-dark-primary text-white font-body text-label-lg hover:bg-light-primary-container transition-colors duration-state-change cursor-pointer"
           >
             {form.formState.isSubmitting ? "Saving..." : "Update password"}
           </button>

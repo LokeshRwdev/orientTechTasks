@@ -12,13 +12,18 @@ export interface DeadlineMeta {
   isDueSoon: boolean;
 }
 
-export function daysDiffFromToday(dateStr: string | null, referenceDate: Date = new Date()): number | null {
+export function daysDiffFromToday(
+  dateStr: string | null,
+  referenceDate: Date | string = new Date(),
+): number | null {
   if (!dateStr) return null;
   const target = new Date(`${dateStr.slice(0, 10)}T12:00:00`);
+  const base =
+    typeof referenceDate === "string" ? new Date(referenceDate) : referenceDate;
   const ref = new Date(
-    referenceDate.getFullYear(),
-    referenceDate.getMonth(),
-    referenceDate.getDate(),
+    base.getFullYear(),
+    base.getMonth(),
+    base.getDate(),
     12,
     0,
     0,
@@ -29,7 +34,7 @@ export function daysDiffFromToday(dateStr: string | null, referenceDate: Date = 
 export function getDeadlineMeta(
   dueDate: string | null,
   status: TaskStatus,
-  referenceDate: Date = new Date(),
+  referenceDate: Date | string = new Date(),
 ): DeadlineMeta {
   if (status === "done") {
     return {
@@ -71,7 +76,8 @@ export function getDeadlineMeta(
   }
 
   if (diff <= 2) {
-    const label = diff === 0 ? "Due today" : `Due in ${diff} ${diff === 1 ? "day" : "days"}`;
+    const label =
+      diff === 0 ? "Due today" : `Due in ${diff} ${diff === 1 ? "day" : "days"}`;
     const shortLabel = diff === 0 ? "Due today" : `Due in ${diff}d`;
     return {
       label,
@@ -98,7 +104,7 @@ export function getDeadlineMeta(
 export function getRunningText(
   startDate: string | null,
   createdAt?: string,
-  referenceDate: Date = new Date(),
+  referenceDate: Date | string = new Date(),
 ): string {
   const effectiveDate = startDate || (createdAt ? createdAt.slice(0, 10) : null);
   const diff = daysDiffFromToday(effectiveDate, referenceDate);
@@ -109,9 +115,13 @@ export function getRunningText(
   return `Started ${elapsed} ${elapsed === 1 ? "day" : "days"} ago`;
 }
 
-export function formatRelativeTime(isoDate: string): string {
+export function formatRelativeTime(
+  isoDate: string,
+  referenceNowMs?: number,
+): string {
   const date = new Date(isoDate);
-  const diffMs = Date.now() - date.getTime();
+  const nowMs = referenceNowMs ?? Date.now();
+  const diffMs = nowMs - date.getTime();
   const mins = Math.floor(diffMs / 60_000);
   if (mins < 1) return "Just now";
   if (mins < 60) return `${mins}m ago`;

@@ -1,13 +1,21 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { FileText, Image as ImageIcon, Mic, MicOff, Paperclip, X } from "lucide-react";
 import { Modal } from "@/components/ui/Overlays";
 import { Button } from "@/components/ui/Button";
 import { createTaskAction } from "@/actions/tasks";
 import { useToast } from "@/components/providers/ToastProvider";
+import {
+  ATTACHMENT_ACCEPT_ATTR,
+  formatBytes,
+  isImageFile,
+  validateAttachmentFile,
+} from "@/lib/storage";
+import { getMaxDocumentUploadMb } from "@/lib/supabase/env";
 import type {
   ProfileRecord,
   ProjectRecord,
@@ -29,6 +37,7 @@ const formSchema = z.object({
 });
 
 type FormValues = z.infer<typeof formSchema>;
+const MAX_ATTACHMENTS = 10;
 
 interface NewTaskModalProps {
   open: boolean;
@@ -44,6 +53,80 @@ function getDefaultDueDate() {
   return new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
 }
 
+type DictationField = "title" | "description";
+
+interface SpeechRecognitionResultLike {
+  isFinal: boolean;
+  0: { transcript: string };
+}
+
+interface SpeechRecognitionEventLike extends Event {
+  results: ArrayLike<SpeechRecognitionResultLike>;
+}
+
+interface SpeechRecognitionLike {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  processLocally?: boolean;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((event: Event & { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+  abort: () => void;
+}
+
+type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
+type LanguagePackStatus =
+  | "available"
+  | "downloadable"
+  | "downloading"
+  | "unavailable";
+
+interface SpeechRecognitionConstructorWithPacks
+  extends SpeechRecognitionConstructor {
+  available?: (options: {
+    langs: string[];
+    processLocally: true;
+  }) => Promise<LanguagePackStatus>;
+  install?: (options: {
+    langs: string[];
+    processLocally: true;
+  }) => Promise<boolean>;
+}
+
+function DictationButton({
+  active,
+  onClick,
+  fieldLabel,
+}: {
+  active: boolean;
+  onClick: () => void;
+  fieldLabel: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={`${active ? "Stop" : "Start"} on-device dictation for ${fieldLabel}`}
+      aria-pressed={active}
+      title={active ? "Stop dictation" : "Dictate on this device"}
+      className={`inline-flex h-9 w-9 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary ${
+        active
+          ? "bg-danger-container text-danger"
+          : "text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
+      }`}
+    >
+      {active ? (
+        <MicOff className="h-4 w-4" aria-hidden="true" />
+      ) : (
+        <Mic className="h-4 w-4" aria-hidden="true" />
+      )}
+    </button>
+  );
+}
+
 export function NewTaskModal({
   open,
   onClose,
@@ -54,6 +137,18 @@ export function NewTaskModal({
   onCreated,
 }: NewTaskModalProps) {
   const { showToast } = useToast();
+  const [dictatingField, setDictatingField] = useState<DictationField | null>(
+    null,
+  );
+  const [dictationStatus, setDictationStatus] = useState<string | null>(null);
+  const [attachments, setAttachments] = useState<File[]>([]);
+  const [uploadProgress, setUploadProgress] = useState<{
+    completed: number;
+    total: number;
+  } | null>(null);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const dictationBaseRef = useRef("");
+  const dictationAttemptRef = useRef(0);
 
   const form = useForm<FormValues>({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -88,6 +183,175 @@ export function NewTaskModal({
     });
   }, [open, defaultStatus, projects, users, form]);
 
+  useEffect(() => {
+    if (open) return;
+    dictationAttemptRef.current += 1;
+    recognitionRef.current?.abort();
+    recognitionRef.current = null;
+  }, [open]);
+
+  useEffect(
+    () => () => {
+      recognitionRef.current?.abort();
+    },
+    [],
+  );
+
+  const stopDictation = () => {
+    dictationAttemptRef.current += 1;
+    recognitionRef.current?.stop();
+    recognitionRef.current = null;
+    setDictatingField(null);
+    setDictationStatus(null);
+  };
+
+  const toggleDictation = async (field: DictationField) => {
+    if (dictatingField === field) {
+      stopDictation();
+      return;
+    }
+    if (recognitionRef.current) stopDictation();
+
+    const speechWindow = window as Window & {
+      SpeechRecognition?: SpeechRecognitionConstructor;
+      webkitSpeechRecognition?: SpeechRecognitionConstructor;
+    };
+    const Recognition = (speechWindow.SpeechRecognition ??
+      speechWindow.webkitSpeechRecognition) as
+      | SpeechRecognitionConstructorWithPacks
+      | undefined;
+    if (!Recognition) {
+      showToast("On-device speech recognition is not supported by this browser.", {
+        variant: "error",
+      });
+      return;
+    }
+
+    const requestId = ++dictationAttemptRef.current;
+    setDictatingField(field);
+    setDictationStatus("Checking on-device language support…");
+
+    let locale = navigator.language || "en-US";
+    try {
+      if (Recognition.available) {
+        const locales = [locale];
+        if (locale.toLowerCase().startsWith("en-")) {
+          locales.push("en-US", "en-GB");
+        }
+
+        let selectedLocale: string | null = null;
+        for (const candidate of [...new Set(locales)]) {
+          const availability = await Recognition.available({
+            langs: [candidate],
+            processLocally: true,
+          });
+          if (availability === "available") {
+            selectedLocale = candidate;
+            break;
+          }
+          if (
+            (availability === "downloadable" ||
+              availability === "downloading") &&
+            Recognition.install
+          ) {
+            setDictationStatus(
+              `Preparing the ${candidate} language pack on this device…`,
+            );
+            const installed = await Recognition.install({
+              langs: [candidate],
+              processLocally: true,
+            });
+            if (installed) {
+              selectedLocale = candidate;
+              break;
+            }
+          }
+          if (requestId !== dictationAttemptRef.current) return;
+        }
+
+        if (!selectedLocale) {
+          throw new Error(
+            `No local speech language pack is available for ${locale}${locale.toLowerCase().startsWith("en-") ? ", en-US, or en-GB" : ""}.`,
+          );
+        }
+        locale = selectedLocale;
+      }
+
+      if (requestId !== dictationAttemptRef.current) return;
+      const recognition = new Recognition();
+      if (!("processLocally" in recognition)) {
+        throw new Error(
+          "This browser cannot guarantee on-device speech recognition. Try a browser that supports local recognition.",
+        );
+      }
+
+      recognition.lang = locale;
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.processLocally = true;
+      dictationBaseRef.current = (form.getValues(field) ?? "").trimEnd();
+      recognition.onresult = (event) => {
+        if (recognitionRef.current !== recognition) return;
+        const transcript = Array.from(event.results)
+          .map((result) => result[0]?.transcript ?? "")
+          .join("")
+          .trim();
+        const base = dictationBaseRef.current;
+        form.setValue(field, [base, transcript].filter(Boolean).join(" "), {
+          shouldDirty: true,
+          shouldValidate: true,
+        });
+      };
+      recognition.onerror = (event) => {
+        if (
+          recognitionRef.current !== recognition ||
+          event.error === "aborted"
+        ) {
+          return;
+        }
+        const messages: Record<string, string> = {
+          "not-allowed": "Allow microphone access in your browser to dictate.",
+          "service-not-allowed":
+            "On-device speech recognition is unavailable in this browser.",
+          "language-not-supported": `The ${recognition.lang} local language pack could not be used.`,
+          "no-speech": "No speech was detected. Try again when you are ready.",
+        };
+        showToast(
+          messages[event.error] ?? "Could not start on-device dictation.",
+          { variant: "error" },
+        );
+        recognitionRef.current = null;
+        setDictatingField(null);
+        setDictationStatus(null);
+      };
+      recognition.onend = () => {
+        if (recognitionRef.current === recognition) {
+          recognitionRef.current = null;
+          setDictatingField(null);
+          setDictationStatus(null);
+        }
+      };
+
+      recognitionRef.current = recognition;
+      setDictationStatus(
+        locale === (navigator.language || "en-US")
+          ? "Listening on this device…"
+          : `Listening on this device in ${locale}…`,
+      );
+      recognition.start();
+    } catch (error) {
+      if (requestId !== dictationAttemptRef.current) return;
+      setDictatingField(null);
+      setDictationStatus(null);
+      showToast(
+        error instanceof Error
+          ? error.message
+          : "Could not prepare on-device speech recognition.",
+        { variant: "error" },
+      );
+    }
+  };
+
   const selectedAssignees =
     useWatch({ control: form.control, name: "assignee_ids" }) ?? [];
 
@@ -109,52 +373,147 @@ export function NewTaskModal({
       .map((t) => t.trim())
       .filter(Boolean);
 
-    const res = await createTaskAction({
-      title: values.title,
-      description: values.description || null,
-      priority: values.priority as TaskPriority,
-      status: values.status as TaskStatus,
-      due_date: values.due_date || null,
-      estimated_hours: values.estimated_hours,
-      project_id: values.project_id || null,
-      responsibility_id: values.responsibility_id || null,
-      assignee_ids: values.assignee_ids,
-      tags,
-    });
+    try {
+      const res = await createTaskAction({
+        title: values.title,
+        description: values.description || null,
+        priority: values.priority as TaskPriority,
+        status: values.status as TaskStatus,
+        due_date: values.due_date || null,
+        estimated_hours: values.estimated_hours,
+        project_id: values.project_id || null,
+        responsibility_id: values.responsibility_id || null,
+        assignee_ids: values.assignee_ids,
+        tags,
+      });
 
-    if (!res.ok) {
-      showToast(res.error, { variant: "error" });
-      return;
+      if (!res.ok) {
+        showToast(res.error, { variant: "error" });
+        return;
+      }
+
+      const failedUploads: string[] = [];
+      if (attachments.length > 0) {
+        setUploadProgress({ completed: 0, total: attachments.length });
+        for (const [index, file] of attachments.entries()) {
+          const body = new FormData();
+          body.append("file", file);
+          try {
+            const response = await fetch(
+              `/api/tasks/${res.data.id}/attachments`,
+              { method: "POST", body },
+            );
+            const result = (await response.json()) as {
+              error?: string;
+            };
+            if (!response.ok) {
+              throw new Error(result.error || "Upload failed");
+            }
+          } catch {
+            failedUploads.push(file.name);
+          } finally {
+            setUploadProgress({
+              completed: index + 1,
+              total: attachments.length,
+            });
+          }
+        }
+      }
+
+      if (failedUploads.length === 0) {
+        showToast(
+          attachments.length
+            ? `Created ${res.data.task_key} with ${attachments.length} attachment${attachments.length === 1 ? "" : "s"}`
+            : `Created ${res.data.task_key}`,
+        );
+      } else {
+        showToast(
+          `${res.data.task_key} was created, but ${failedUploads.length} attachment${failedUploads.length === 1 ? "" : "s"} failed to upload. Open the task to retry.`,
+          { variant: "error", durationMs: 7000 },
+        );
+      }
+      setAttachments([]);
+      setUploadProgress(null);
+      onCreated();
+      onClose();
+    } catch (error) {
+      showToast(
+        error instanceof Error ? error.message : "Could not create this task.",
+        { variant: "error" },
+      );
+    } finally {
+      setUploadProgress(null);
     }
+  };
 
-    showToast(`Created ${res.data.task_key}`);
-    onCreated();
+  const handleAttachmentSelection = (
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const selectedFiles = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    if (selectedFiles.length === 0) return;
+
+    const remainingSlots = MAX_ATTACHMENTS - attachments.length;
+    const accepted: File[] = [];
+    for (const file of selectedFiles) {
+      const validationError = validateAttachmentFile(file);
+      if (validationError) {
+        showToast(validationError, { variant: "error" });
+      } else if (attachments.length + accepted.length >= MAX_ATTACHMENTS) {
+        showToast(`You can attach up to ${MAX_ATTACHMENTS} files per task.`, {
+          variant: "error",
+        });
+        break;
+      } else {
+        accepted.push(file);
+      }
+    }
+    if (remainingSlots > 0 && accepted.length > 0) {
+      setAttachments((current) => [...current, ...accepted]);
+    }
+  };
+
+  const handleClose = () => {
+    setAttachments([]);
+    setUploadProgress(null);
+    stopDictation();
     onClose();
   };
 
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={handleClose}
       title="Create new task"
       titleId="new-task-modal-title"
     >
       <form
-        onSubmit={form.handleSubmit(onSubmit)}
+        onSubmit={(e) => {
+          void form.handleSubmit(onSubmit)(e);
+        }}
         className="flex flex-col gap-4"
       >
         <div className="flex flex-col gap-1.5">
           <label htmlFor="new-title" className="font-body text-label-md">
             Task title
           </label>
-          <input
-            id="new-title"
-            type="text"
-            autoFocus
-            placeholder="e.g., Finalize Q4 security audit report"
-            {...form.register("title")}
-            className="rounded bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-body-md focus:outline-none focus:ring-2 focus:ring-light-primary"
-          />
+          <div className="relative">
+            <input
+              id="new-title"
+              type="text"
+              autoFocus
+              placeholder="e.g., Finalize Q4 security audit report"
+              {...form.register("title")}
+              className="w-full rounded bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant pl-3 pr-12 py-2 text-body-md focus:outline-none focus:ring-2 focus:ring-light-primary"
+            />
+            <span className="absolute right-1 top-1/2 -translate-y-1/2">
+              <DictationButton
+                active={dictatingField === "title"}
+                onClick={() => toggleDictation("title")}
+                fieldLabel="task title"
+              />
+            </span>
+          </div>
           {form.formState.errors.title && (
             <p className="text-label-md text-danger">
               {form.formState.errors.title.message}
@@ -166,13 +525,27 @@ export function NewTaskModal({
           <label htmlFor="new-desc" className="font-body text-label-md">
             Description
           </label>
-          <textarea
-            id="new-desc"
-            rows={2}
-            placeholder="Add context, acceptance criteria, or links..."
-            {...form.register("description")}
-            className="rounded bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-body-md focus:outline-none focus:ring-2 focus:ring-light-primary"
-          />
+          <div className="relative">
+            <textarea
+              id="new-desc"
+              rows={2}
+              placeholder="Add context, acceptance criteria, or links..."
+              {...form.register("description")}
+              className="w-full rounded bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 pr-12 text-body-md focus:outline-none focus:ring-2 focus:ring-light-primary"
+            />
+            <span className="absolute right-1 top-1">
+              <DictationButton
+                active={dictatingField === "description"}
+                onClick={() => toggleDictation("description")}
+                fieldLabel="task description"
+              />
+            </span>
+          </div>
+          {dictationStatus && (
+            <p className="text-label-md text-light-primary dark:text-dark-primary" aria-live="polite">
+              {dictationStatus} {dictatingField && `For ${dictatingField}.`}
+            </p>
+          )}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -299,6 +672,79 @@ export function NewTaskModal({
           </div>
         </div>
 
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="font-body text-label-md">Attachments</p>
+              <p className="text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Images and documents · up to {getMaxDocumentUploadMb()} MB each · {MAX_ATTACHMENTS} files max
+              </p>
+            </div>
+            <label
+              htmlFor="new-task-attachments"
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-label-md hover:bg-light-surface-container dark:hover:bg-dark-surface-container"
+            >
+              <Paperclip className="h-4 w-4" aria-hidden="true" />
+              <span>Add files</span>
+            </label>
+            <input
+              id="new-task-attachments"
+              type="file"
+              multiple
+              accept={ATTACHMENT_ACCEPT_ATTR}
+              onChange={handleAttachmentSelection}
+              className="sr-only"
+            />
+          </div>
+
+          {attachments.length > 0 && (
+            <ul className="flex max-h-36 flex-col gap-1.5 overflow-y-auto rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container p-2">
+              {attachments.map((file, index) => (
+                <li
+                  key={`${file.name}-${file.size}-${file.lastModified}-${index}`}
+                  className="flex min-w-0 items-center gap-2 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container-low px-2.5 py-2"
+                >
+                  {isImageFile(file.type, file.name) ? (
+                    <ImageIcon
+                      className="h-4 w-4 shrink-0 text-light-primary dark:text-dark-primary"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <FileText
+                      className="h-4 w-4 shrink-0 text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="min-w-0 flex-1 truncate text-body-sm">
+                    {file.name}
+                  </span>
+                  <span className="shrink-0 text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    {formatBytes(file.size)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setAttachments((current) =>
+                        current.filter((_, currentIndex) => currentIndex !== index),
+                      )
+                    }
+                    aria-label={`Remove ${file.name}`}
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded text-light-on-surface-variant hover:bg-light-surface-container-high hover:text-danger dark:text-dark-on-surface-variant dark:hover:bg-dark-surface-container-high"
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {uploadProgress && (
+            <p className="text-label-md text-light-primary dark:text-dark-primary" aria-live="polite">
+              Uploading attachments {uploadProgress.completed}/
+              {uploadProgress.total}…
+            </p>
+          )}
+        </div>
+
         <div className="flex flex-col gap-1.5">
           <label htmlFor="new-tags" className="font-body text-label-md">
             Tags (comma-separated)
@@ -313,11 +759,19 @@ export function NewTaskModal({
         </div>
 
         <div className="flex items-center justify-end gap-3 pt-2">
-          <Button variant="ghost" onClick={onClose}>
+          <Button
+            variant="ghost"
+            onClick={handleClose}
+            disabled={form.formState.isSubmitting}
+          >
             Cancel
           </Button>
           <Button type="submit" disabled={form.formState.isSubmitting}>
-            {form.formState.isSubmitting ? "Creating..." : "Create task"}
+            {form.formState.isSubmitting
+              ? uploadProgress
+                ? `Uploading ${uploadProgress.completed}/${uploadProgress.total}…`
+                : "Creating..."
+              : "Create task"}
           </Button>
         </div>
       </form>

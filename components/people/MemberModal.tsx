@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -8,14 +8,15 @@ import { Modal } from "@/components/ui/Overlays";
 import { Button } from "@/components/ui/Button";
 import { createMemberAction, updateMemberAction } from "@/actions/people";
 import { useToast } from "@/components/providers/ToastProvider";
+import { postgresUuidSchema } from "@/lib/validations/uuid";
 import type { ProfileRecord, RoleRecord } from "@/types/cadence";
 
-const memberFormSchema = z.object({
+const memberFieldsSchema = z.object({
   full_name: z.string().trim().min(2, "Full name is required"),
   email: z.string().trim().email("Valid work email is required"),
   department: z.string().trim().optional(),
   phone: z.string().trim().optional(),
-  role_id: z.string().uuid("Select a role"),
+  role_id: postgresUuidSchema,
   manager_id: z.string().optional(),
   status: z.enum(["active", "inactive"]),
   joined_on: z.string().optional(),
@@ -24,7 +25,20 @@ const memberFormSchema = z.object({
   initial_password: z.string().optional(),
 });
 
-type MemberFormValues = z.infer<typeof memberFormSchema>;
+const createMemberFormSchema = memberFieldsSchema.superRefine((values, context) => {
+  if (
+    !values.send_invite &&
+    (!values.initial_password || values.initial_password.length < 8)
+  ) {
+    context.addIssue({
+      code: "custom",
+      path: ["initial_password"],
+      message: "Enter a temporary password with at least 8 characters.",
+    });
+  }
+});
+
+type MemberFormValues = z.infer<typeof memberFieldsSchema>;
 
 interface MemberModalProps {
   open: boolean;
@@ -32,6 +46,7 @@ interface MemberModalProps {
   editingMember: ProfileRecord | null;
   roles: RoleRecord[];
   managers: ProfileRecord[];
+  defaultTodayStr: string;
   onSaved: () => void;
 }
 
@@ -41,15 +56,18 @@ export function MemberModal({
   editingMember,
   roles,
   managers,
+  defaultTodayStr,
   onSaved,
 }: MemberModalProps) {
   const { showToast } = useToast();
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const defaultRoleId =
     roles.find((r) => r.slug === "member")?.id ?? roles[0]?.id ?? "";
+  const formSchema = editingMember ? memberFieldsSchema : createMemberFormSchema;
 
   const form = useForm<MemberFormValues>({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    resolver: zodResolver(memberFormSchema) as any,
+    resolver: zodResolver(formSchema) as any,
     defaultValues: {
       full_name: "",
       email: "",
@@ -58,7 +76,7 @@ export function MemberModal({
       role_id: defaultRoleId,
       manager_id: "",
       status: "active",
-      joined_on: new Date().toISOString().slice(0, 10),
+      joined_on: defaultTodayStr,
       capacity_limit: 5,
       send_invite: true,
       initial_password: "",
@@ -90,76 +108,110 @@ export function MemberModal({
         role_id: defaultRoleId,
         manager_id: "",
         status: "active",
-        joined_on: new Date().toISOString().slice(0, 10),
+        joined_on: defaultTodayStr,
         capacity_limit: 5,
         send_invite: true,
         initial_password: "",
       });
     }
-  }, [open, editingMember, defaultRoleId, form]);
+  }, [open, editingMember, defaultRoleId, defaultTodayStr, form]);
 
   const sendInvite = useWatch({ control: form.control, name: "send_invite" });
 
   const onSubmit = async (values: MemberFormValues) => {
-    if (editingMember) {
-      const res = await updateMemberAction({
-        id: editingMember.id,
-        full_name: values.full_name,
-        department: values.department || null,
-        phone: values.phone || null,
-        role_id: values.role_id,
-        manager_id: values.manager_id || null,
-        status: values.status,
-        joined_on: values.joined_on,
-        capacity_limit: values.capacity_limit,
-      });
-      if (!res.ok) {
-        showToast(res.error, { variant: "error" });
-        return;
+    setSubmitError(null);
+    try {
+      if (editingMember) {
+        const res = await updateMemberAction({
+          id: editingMember.id,
+          full_name: values.full_name,
+          department: values.department || null,
+          phone: values.phone || null,
+          role_id: values.role_id,
+          manager_id: values.manager_id || null,
+          status: values.status,
+          joined_on: values.joined_on,
+          capacity_limit: values.capacity_limit,
+        });
+        if (!res.ok) {
+          setSubmitError(res.error);
+          showToast(res.error, { variant: "error" });
+          return;
+        }
+        showToast(`Updated ${values.full_name}`);
+      } else {
+        const res = await createMemberAction({
+          full_name: values.full_name,
+          email: values.email,
+          department: values.department || null,
+          phone: values.phone || null,
+          role_id: values.role_id,
+          manager_id: values.manager_id || null,
+          status: values.status,
+          joined_on: values.joined_on,
+          capacity_limit: values.capacity_limit,
+          send_invite: values.send_invite,
+          initial_password:
+            !values.send_invite && values.initial_password
+              ? values.initial_password
+              : undefined,
+        });
+        if (!res.ok) {
+          setSubmitError(res.error);
+          showToast(res.error, { variant: "error" });
+          return;
+        }
+        showToast(
+          values.send_invite
+            ? `Invited ${values.full_name} via email`
+            : `Created account for ${values.full_name}`,
+        );
       }
-      showToast(`Updated ${values.full_name}`);
-    } else {
-      const res = await createMemberAction({
-        full_name: values.full_name,
-        email: values.email,
-        department: values.department || null,
-        phone: values.phone || null,
-        role_id: values.role_id,
-        manager_id: values.manager_id || null,
-        status: values.status,
-        joined_on: values.joined_on,
-        capacity_limit: values.capacity_limit,
-        send_invite: values.send_invite,
-        initial_password:
-          !values.send_invite && values.initial_password
-            ? values.initial_password
-            : undefined,
-      });
-      if (!res.ok) {
-        showToast(res.error, { variant: "error" });
-        return;
-      }
-      showToast(
-        values.send_invite
-          ? `Invited ${values.full_name} via email`
-          : `Created account for ${values.full_name}`,
-      );
+      onSaved();
+      handleClose();
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Could not save this team member. Please try again.";
+      setSubmitError(message);
+      showToast(message, { variant: "error" });
     }
-    onSaved();
+  };
+
+  const handleClose = () => {
+    setSubmitError(null);
     onClose();
   };
 
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={handleClose}
       title={editingMember ? "Edit team member" : "Add team member"}
       titleId="member-modal-title"
     >
       <form
-        onSubmit={form.handleSubmit(onSubmit)}
+        onSubmit={form.handleSubmit(onSubmit, (errors) => {
+          const firstError = Object.values(errors).find(
+            (error) => error?.message,
+          );
+          const message =
+            firstError?.message?.toString() ??
+            "Check the member details and try again.";
+          setSubmitError(message);
+          showToast(message, { variant: "error" });
+        })}
         className="flex flex-col gap-4"
       >
+        {submitError && (
+          <div
+            role="alert"
+            className="rounded border border-danger/30 bg-danger-container px-3 py-2 text-body-sm text-on-danger-container"
+          >
+            {submitError}
+          </div>
+        )}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="flex flex-col gap-1.5">
             <label htmlFor="member-name" className="font-body text-label-md">
@@ -187,7 +239,7 @@ export function MemberModal({
               id="member-email"
               type="email"
               disabled={Boolean(editingMember)}
-              placeholder="jordan@cadences.io"
+              placeholder="jordan@example.com"
               {...form.register("email")}
               className="rounded bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-body-md disabled:opacity-60"
             />
@@ -335,17 +387,22 @@ export function MemberModal({
                 <input
                   id="member-password"
                   type="password"
-                  placeholder="cadencesTemp123!"
+                  placeholder="OTgripTemp123!"
                   {...form.register("initial_password")}
                   className="rounded bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-body-md"
                 />
+                {form.formState.errors.initial_password && (
+                  <p className="text-label-md text-danger">
+                    {form.formState.errors.initial_password.message}
+                  </p>
+                )}
               </div>
             )}
           </div>
         )}
 
         <div className="flex items-center justify-end gap-3 pt-2">
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" onClick={handleClose}>
             Cancel
           </Button>
           <Button type="submit" disabled={form.formState.isSubmitting}>

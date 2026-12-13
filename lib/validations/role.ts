@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { postgresUuidSchema } from "@/lib/validations/uuid";
 
 export const permissionKeyEnum = z.enum([
   "manage_users",
@@ -19,7 +20,7 @@ export const createRoleSchema = z.object({
 });
 
 export const updateRolePermissionsSchema = z.object({
-  role_id: z.string().uuid(),
+  role_id: postgresUuidSchema,
   permissions: z.array(permissionKeyEnum),
 });
 

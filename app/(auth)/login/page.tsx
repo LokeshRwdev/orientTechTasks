@@ -17,27 +17,27 @@ type ForgotValues = z.infer<typeof forgotPasswordSchema>;
 const DEMO_ACCOUNTS = [
   { label: "Custom / manual entry", email: "", password: "" },
   {
-    label: "Admin — Maya Lin (maya@cadences.io)",
+    label: "Admin — Maya Lin (Demo account)",
     email: "maya@cadences.io",
     password: "cadencesDemo123!",
   },
   {
-    label: "Manager — Claire Dubois (claire@cadences.io)",
+    label: "Manager — Claire Dubois (Demo account)",
     email: "claire@cadences.io",
     password: "cadencesDemo123!",
   },
   {
-    label: "Team Lead — Daniel Okafor (daniel@cadences.io)",
+    label: "Team Lead — Daniel Okafor (Demo account)",
     email: "daniel@cadences.io",
     password: "cadencesDemo123!",
   },
   {
-    label: "Member — Rafael Morales (rafael@cadences.io)",
+    label: "Member — Rafael Morales (Demo account)",
     email: "rafael@cadences.io",
     password: "cadencesDemo123!",
   },
   {
-    label: "Viewer — Lucas Vance (lucas@cadences.io)",
+    label: "Viewer — Lucas Vance (Demo account)",
     email: "lucas@cadences.io",
     password: "cadencesDemo123!",
   },
@@ -142,7 +142,7 @@ function LoginCard() {
             <Layers className="w-5 h-5" aria-hidden="true" />
           </span>
           <span className="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">
-            cadences
+            OTgrip Tasks
           </span>
         </div>
         <button
@@ -191,7 +191,7 @@ function LoginCard() {
                 id="auth-email"
                 type="email"
                 autoComplete="email"
-                placeholder="maya@cadences.io"
+                placeholder="maya@example.com"
                 {...signInForm.register("email")}
                 className="rounded bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-body-md text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:ring-2 focus:ring-light-primary"
               />
@@ -274,7 +274,7 @@ function LoginCard() {
             <button
               type="submit"
               disabled={signInForm.formState.isSubmitting}
-              className="w-full py-2.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-body text-label-lg hover:bg-light-primary-container dark:hover:bg-dark-primary-container dark:hover:text-dark-on-primary-container transition-colors duration-state-change disabled:opacity-60 cursor-pointer"
+              className="w-full py-2.5 rounded bg-light-primary dark:bg-dark-primary text-white font-body text-label-lg hover:bg-light-primary-container dark:hover:bg-dark-primary-container transition-colors duration-state-change disabled:opacity-60 cursor-pointer"
             >
               {signInForm.formState.isSubmitting ? "Signing in..." : "Sign in"}
             </button>
@@ -302,7 +302,7 @@ function LoginCard() {
               <input
                 id="reset-email"
                 type="email"
-                placeholder="you@cadences.io"
+                placeholder="you@example.com"
                 {...forgotForm.register("email")}
                 className="rounded bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-body-md text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:ring-2 focus:ring-light-primary"
               />
@@ -316,7 +316,7 @@ function LoginCard() {
             <button
               type="submit"
               disabled={forgotForm.formState.isSubmitting}
-              className="w-full py-2.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-body text-label-lg hover:bg-light-primary-container transition-colors duration-state-change disabled:opacity-60 cursor-pointer"
+              className="w-full py-2.5 rounded bg-light-primary dark:bg-dark-primary text-white font-body text-label-lg hover:bg-light-primary-container transition-colors duration-state-change disabled:opacity-60 cursor-pointer"
             >
               {forgotForm.formState.isSubmitting
                 ? "Sending..."

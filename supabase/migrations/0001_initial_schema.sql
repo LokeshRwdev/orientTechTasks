@@ -1,4 +1,4 @@
--- cadences Task & Responsibility Hub
+-- OTgrip Tasks — Team Task & Responsibility Hub
 -- Migration 0001: Enums, Tables, Indexes, Triggers, Views, and Functions
 
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
@@ -175,7 +175,7 @@ CREATE TABLE IF NOT EXISTS public.notifications (
 
 CREATE TABLE IF NOT EXISTS public.workspace_settings (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  company_name text NOT NULL DEFAULT 'cadences Technologies',
+  company_name text NOT NULL DEFAULT 'OTgrip Tasks',
   default_capacity integer NOT NULL DEFAULT 5 CHECK (default_capacity > 0 AND default_capacity <= 50),
   warn_approaching_hours integer NOT NULL DEFAULT 48 CHECK (warn_approaching_hours >= 1),
   notify_approaching boolean NOT NULL DEFAULT true,
@@ -263,12 +263,10 @@ SET search_path = public
 AS $$
 DECLARE
   default_role_id uuid;
-  meta_role_slug text;
 BEGIN
-  meta_role_slug := COALESCE(NEW.raw_user_meta_data ->> 'role_slug', 'member');
-  SELECT id INTO default_role_id FROM public.roles WHERE slug::text = meta_role_slug LIMIT 1;
+  SELECT id INTO default_role_id FROM public.roles WHERE slug = 'member' LIMIT 1;
   IF default_role_id IS NULL THEN
-    SELECT id INTO default_role_id FROM public.roles WHERE slug = 'member' LIMIT 1;
+    RAISE EXCEPTION 'The Member role must exist before Auth users can be created.';
   END IF;
 
   INSERT INTO public.profiles (
@@ -287,7 +285,7 @@ BEGIN
     NEW.raw_user_meta_data ->> 'avatar_url',
     NEW.raw_user_meta_data ->> 'department',
     NEW.raw_user_meta_data ->> 'phone',
-    COALESCE(NULLIF(NEW.raw_user_meta_data ->> 'role_id', '')::uuid, default_role_id)
+    default_role_id
   )
   ON CONFLICT (id) DO NOTHING;
 

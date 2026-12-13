@@ -20,6 +20,8 @@ async function PeopleContent() {
     getNotifications(ctx.userId),
   ]);
 
+  const serverNowIso = new Date().toISOString();
+
   return (
     <PeopleClient
       currentUser={ctx.profile}
@@ -32,6 +34,7 @@ async function PeopleContent() {
       canManageDuties={canManageDuties(ctx)}
       isAdmin={ctx.roleSlug === "admin"}
       canCreateTask={canCreateOrAssignTasks(ctx)}
+      serverNowIso={serverNowIso}
     />
   );
 }

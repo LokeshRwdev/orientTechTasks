@@ -219,7 +219,7 @@ export function RolesClient({
 
         {/* Right: Selected Role Details, Permissions & Responsibilities */}
         {selectedRole && (
-          <Card className="lg:col-span-8 p-6 flex flex-col gap-6">
+          <Card className="lg:col-span-8 p-4 sm:p-6 flex flex-col gap-5 sm:gap-6">
             <div className="flex items-start justify-between gap-4 pb-4 border-b border-light-outline-variant dark:border-dark-outline-variant">
               <div>
                 <h2 className="font-headline text-headline-md">

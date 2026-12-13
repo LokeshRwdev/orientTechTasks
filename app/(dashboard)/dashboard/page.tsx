@@ -23,6 +23,8 @@ async function DashboardContent() {
       getWorkspaceSettings(),
     ]);
 
+  const serverNowIso = new Date().toISOString();
+
   return (
     <DashboardClient
       currentUser={ctx.profile}
@@ -34,6 +36,7 @@ async function DashboardContent() {
       defaultCapacity={settings?.default_capacity ?? 5}
       canCreateTask={canCreateOrAssignTasks(ctx)}
       canEditTasks={ctx.roleSlug !== "viewer"}
+      serverNowIso={serverNowIso}
     />
   );
 }

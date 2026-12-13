@@ -1,4 +1,4 @@
--- cadences Task & Responsibility Hub
+-- OTgrip Tasks — Team Task & Responsibility Hub
 -- Seed Data: Roles, Responsibilities, Workspace Settings, 8 People, 3 Projects, 25 Tasks, Subtasks, Comments, Time Entries & Notifications
 
 -- ---------------------------------------------------------------------------
@@ -7,7 +7,7 @@
 INSERT INTO public.workspace_settings (id, company_name, default_capacity, warn_approaching_hours, notify_approaching, notify_overdue, notify_overload)
 VALUES (
   '00000000-0000-0000-0000-000000000001',
-  'cadences Technologies',
+  'OTgrip Tasks',
   5,
   48,
   true,
@@ -50,7 +50,7 @@ ON CONFLICT (id) DO NOTHING;
 INSERT INTO public.projects (id, name, description, color)
 VALUES
   ('30000000-0000-0000-0000-000000000001', 'Platform Core', 'API reliability, billing infrastructure, and database performance.', '#A33E00'),
-  ('30000000-0000-0000-0000-000000000002', 'Design System', 'cadences UI tokens, accessibility, and web app components.', '#0F766E'),
+  ('30000000-0000-0000-0000-000000000002', 'Design System', 'OTgrip Tasks UI tokens, accessibility, and web app components.', '#0F766E'),
   ('30000000-0000-0000-0000-000000000003', 'Security & Ops', 'SOC2 compliance, SSO, cloud autoscaling, and people operations.', '#BB0013')
 ON CONFLICT (name) DO NOTHING;
 
@@ -120,7 +120,7 @@ BEGIN
   -- User-specific responsibilities
   INSERT INTO public.responsibilities (id, title, description, user_id) VALUES
     ('21000000-0000-0000-0000-000000000001', 'API Reliability & SLAs', 'Keep production API uptime above 99.95%.', u2),
-    ('21000000-0000-0000-0000-000000000002', 'cadences Design System governance', 'Maintain design tokens and UI quality bar.', u3),
+    ('21000000-0000-0000-0000-000000000002', 'OTgrip Tasks Design System governance', 'Maintain design tokens and UI quality bar.', u3),
     ('21000000-0000-0000-0000-000000000003', 'Frontend accessibility & keyboard nav', 'Ensure WCAG AA compliance across views.', u4),
     ('21000000-0000-0000-0000-000000000004', 'SOC2 Type II compliance audits', 'Coordinate quarterly access reviews.', u5),
     ('21000000-0000-0000-0000-000000000005', 'Cloud reliability & Kubernetes autoscaling', 'Manage cluster capacity and backups.', u6),
@@ -237,7 +237,7 @@ BEGIN
     ('80000000-0000-0000-0000-000000000001', '60000000-0000-0000-0000-000000000101', u2, 'Benchmarks look solid at 12k req/s with p99 under 4ms.', now() - interval '2 hours'),
     ('80000000-0000-0000-0000-000000000002', '60000000-0000-0000-0000-000000000101', u5, 'Reviewing the burst-limit fallback behavior this afternoon.', now() - interval '45 minutes'),
     ('80000000-0000-0000-0000-000000000003', '60000000-0000-0000-0000-000000000102', u5, 'Waiting on Okta export from IT.', now() - interval '5 hours'),
-    ('80000000-0000-0000-0000-000000000004', '60000000-0000-0000-0000-000000000104', u3, 'Updated empty-state cards to match cadences surface tokens.', now() - interval '3 hours')
+    ('80000000-0000-0000-0000-000000000004', '60000000-0000-0000-0000-000000000104', u3, 'Updated empty-state cards to match OTgrip Tasks surface tokens.', now() - interval '3 hours')
   ON CONFLICT (id) DO NOTHING;
 
   -- ---------------------------------------------------------------------------

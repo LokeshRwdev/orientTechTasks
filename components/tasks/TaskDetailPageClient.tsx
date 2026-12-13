@@ -1,19 +1,18 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { startTransition, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Archive,
   ArrowLeft,
   Copy,
+  CalendarDays,
   History,
-  Paperclip,
   Pause,
   Play,
   Plus,
   Trash2,
-  Upload,
   X,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
@@ -21,6 +20,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Badge, Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Overlays";
+import { TaskAttachmentsList } from "@/components/tasks/TaskAttachmentsList";
 import {
   addCommentAction,
   addSubtaskAction,
@@ -51,6 +51,7 @@ import {
 } from "@/lib/utils";
 import type {
   NotificationRecord,
+  EventLogRecord,
   ProfileRecord,
   TaskRecord,
 } from "@/types/cadence";
@@ -62,8 +63,10 @@ interface TaskDetailPageClientProps {
   allTasks: Array<{ id: string; task_key: string; title: string }>;
   users: ProfileRecord[];
   notifications: NotificationRecord[];
+  linkedEvents: EventLogRecord[];
   canEdit: boolean;
   canCreateTask: boolean;
+  serverNowIso: string;
 }
 
 export function TaskDetailPageClient({
@@ -72,8 +75,10 @@ export function TaskDetailPageClient({
   allTasks,
   users,
   notifications,
+  linkedEvents,
   canEdit,
   canCreateTask,
+  serverNowIso,
 }: TaskDetailPageClientProps) {
   const router = useRouter();
   const { showToast } = useToast();
@@ -82,8 +87,7 @@ export function TaskDetailPageClient({
   const [newSubtask, setNewSubtask] = useState("");
   const [newComment, setNewComment] = useState("");
   const [deleteOpen, setDeleteOpen] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [nowMs, setNowMs] = useState<number | null>(null);
 
   const isTiming = task.time_entries.some(
     (e) => e.user_id === currentUser.id && !e.ended_at,
@@ -91,13 +95,19 @@ export function TaskDetailPageClient({
 
   useEffect(() => {
     if (!isTiming) return;
-    const interval = setInterval(() => setNowMs(Date.now()), 5000);
+    const tick = () => startTransition(() => setNowMs(Date.now()));
+    tick();
+    const interval = setInterval(tick, 5000);
     return () => clearInterval(interval);
   }, [isTiming]);
 
-  const meta = getDeadlineMeta(task.due_date, task.status);
+  const referenceMs = nowMs ?? Date.parse(serverNowIso);
+  const meta = getDeadlineMeta(task.due_date, task.status, serverNowIso);
   const doneSubs = task.subtasks.filter((s) => s.is_done).length;
-  const loggedHours = calculateLoggedHours(task.time_entries, nowMs);
+  const loggedHours =
+    nowMs === null
+      ? task.logged_hours
+      : calculateLoggedHours(task.time_entries, nowMs);
   const estHours = task.estimated_hours || 8;
   const timerPct = Math.min(100, Math.round((loggedHours / estHours) * 100));
 
@@ -159,45 +169,6 @@ export function TaskDetailPageClient({
     }
     setNewComment("");
     showToast("Comment posted");
-    router.refresh();
-  };
-
-  const handleUploadAttachment = async (
-    e: React.ChangeEvent<HTMLInputElement>,
-  ) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploading(true);
-    try {
-      const formData = new FormData();
-      formData.append("file", file);
-      const res = await fetch(`/api/tasks/${task.id}/attachments`, {
-        method: "POST",
-        body: formData,
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Upload failed");
-      showToast(`Uploaded ${file.name}`);
-      router.refresh();
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : "Upload failed", {
-        variant: "error",
-      });
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  const handleDeleteAttachment = async (attachmentId: string) => {
-    const res = await fetch(
-      `/api/tasks/${task.id}/attachments?attachmentId=${encodeURIComponent(attachmentId)}`,
-      { method: "DELETE" },
-    );
-    if (!res.ok) {
-      showToast("Failed to remove attachment", { variant: "error" });
-      return;
-    }
-    showToast("Attachment removed");
     router.refresh();
   };
 
@@ -301,7 +272,7 @@ export function TaskDetailPageClient({
         {/* Left Primary Column */}
         <div className="lg:col-span-8 flex flex-col gap-6">
           {/* Task Header Card */}
-          <Card className="p-6 flex flex-col gap-4">
+          <Card className="p-4 sm:p-6 flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-mono-sm px-2 py-0.5 rounded bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant">
@@ -315,7 +286,7 @@ export function TaskDetailPageClient({
                 </Badge>
               </div>
               <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                {getRunningText(task.start_date, task.created_at)}
+                {getRunningText(task.start_date, task.created_at, serverNowIso)}
               </span>
             </div>
 
@@ -342,7 +313,7 @@ export function TaskDetailPageClient({
           </Card>
 
           {/* Subtasks & Checklist */}
-          <Card className="p-6 flex flex-col gap-4">
+          <Card className="p-4 sm:p-6 flex flex-col gap-4">
             <div className="flex items-center justify-between gap-4">
               <div>
                 <h2 className="font-headline text-headline-md">
@@ -433,68 +404,44 @@ export function TaskDetailPageClient({
           </Card>
 
           {/* Attachments */}
-          <Card className="p-6 flex flex-col gap-4">
-            <div className="flex items-center justify-between gap-4">
+          {linkedEvents.length > 0 && (
+            <Card className="flex flex-col gap-3 p-4 sm:p-6">
               <div className="flex items-center gap-2">
-                <Paperclip
-                  className="w-5 h-5 text-light-on-surface-variant dark:text-dark-on-surface-variant"
-                  aria-hidden="true"
-                />
-                <h2 className="font-headline text-headline-md">
-                  Attachments ({task.attachments.length})
-                </h2>
+                <CalendarDays className="h-4 w-4 text-light-primary dark:text-dark-primary" aria-hidden="true" />
+                <h2 className="font-headline text-headline-md">Related events</h2>
               </div>
-              {canEdit && (
-                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container text-label-md cursor-pointer">
-                  <Upload className="w-4 h-4" aria-hidden="true" />
-                  <span>{uploading ? "Uploading..." : "Upload file"}</span>
-                  <input
-                    type="file"
-                    disabled={uploading}
-                    onChange={handleUploadAttachment}
-                    className="sr-only"
-                  />
-                </label>
-              )}
-            </div>
-
-            {task.attachments.length === 0 ? (
-              <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                No files attached yet.
-              </p>
-            ) : (
               <div className="flex flex-col gap-2">
-                {task.attachments.map((att) => (
-                  <div
-                    key={att.id}
-                    className="flex items-center justify-between gap-3 p-2.5 rounded bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-body-sm"
+                {linkedEvents.map((event) => (
+                  <Link
+                    key={event.id}
+                    href={`/events/${event.id}`}
+                    className="flex items-center justify-between gap-3 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container p-3 hover:border-light-primary dark:hover:border-dark-primary"
                   >
-                    <a
-                      href={att.signedUrl ?? "#"}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="truncate font-medium hover:underline text-light-primary dark:text-dark-primary"
-                    >
-                      {att.file_name}
-                    </a>
-                    {canEdit && (
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteAttachment(att.id)}
-                        aria-label={`Remove ${att.file_name}`}
-                        className="text-light-on-surface-variant hover:text-danger cursor-pointer"
-                      >
-                        <X className="w-4 h-4" aria-hidden="true" />
-                      </button>
-                    )}
-                  </div>
+                    <span className="min-w-0">
+                      <span className="block truncate text-body-sm font-medium">{event.title}</span>
+                      <span className="text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        {new Date(`${event.event_date}T00:00:00`).toLocaleDateString()}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-label-md text-light-primary dark:text-dark-primary">Open event</span>
+                  </Link>
                 ))}
               </div>
-            )}
+            </Card>
+          )}
+
+          {/* Attachments */}
+          <Card className="p-4 sm:p-6">
+            <TaskAttachmentsList
+              taskId={task.id}
+              attachments={task.attachments}
+              canEdit={canEdit}
+              onChanged={() => router.refresh()}
+            />
           </Card>
 
           {/* Comments */}
-          <Card className="p-6 flex flex-col gap-4">
+          <Card className="p-4 sm:p-6 flex flex-col gap-4">
             <div className="flex items-center justify-between">
               <h2 className="font-headline text-headline-md">Comments</h2>
               <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
@@ -521,7 +468,7 @@ export function TaskDetailPageClient({
                           {c.author?.full_name ?? "Member"}
                         </span>
                         <span className="font-body text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                          {formatRelativeTime(c.created_at)}
+                          {formatRelativeTime(c.created_at, referenceMs)}
                         </span>
                       </div>
                       <p className="font-body text-body-md mt-1">{c.body}</p>
@@ -561,7 +508,7 @@ export function TaskDetailPageClient({
           </Card>
 
           {/* Activity Log & Status Timeline */}
-          <Card className="p-6 flex flex-col gap-4">
+          <Card className="p-4 sm:p-6 flex flex-col gap-4">
             <div className="flex items-center gap-2">
               <History
                 className="w-5 h-5 text-light-on-surface-variant dark:text-dark-on-surface-variant"
@@ -590,13 +537,13 @@ export function TaskDetailPageClient({
                             : ""}
                     </p>
                     <p className="font-body text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      {formatRelativeTime(h.created_at)}
+                      {formatRelativeTime(h.created_at, referenceMs)}
                     </p>
                   </li>
                 ))
               ) : (
                 <li className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Created {formatRelativeTime(task.created_at)}
+                  Created {formatRelativeTime(task.created_at, referenceMs)}
                 </li>
               )}
             </ol>

@@ -29,8 +29,8 @@ const sourceCodePro = Source_Code_Pro({
 
 export const metadata: Metadata = {
   title: {
-    default: "cadences — Team Task & Responsibility Hub",
-    template: "%s — cadences",
+    default: "OTgrip Tasks — Team Task & Responsibility Hub",
+    template: "%s — OTgrip Tasks",
   },
   description:
     "Company task, role, and responsibility management platform built with Next.js and Supabase.",

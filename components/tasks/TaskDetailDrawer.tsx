@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { startTransition, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Archive,
@@ -15,6 +15,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Drawer } from "@/components/ui/Overlays";
+import { TaskAttachmentsList } from "@/components/tasks/TaskAttachmentsList";
 import {
   addCommentAction,
   addSubtaskAction,
@@ -47,6 +48,7 @@ interface TaskDetailDrawerProps {
   users: ProfileRecord[];
   currentUserId: string;
   canEdit: boolean;
+  serverNowIso?: string;
   onClose: () => void;
   onRefresh: () => void;
 }
@@ -56,13 +58,14 @@ export function TaskDetailDrawer({
   users,
   currentUserId,
   canEdit,
+  serverNowIso,
   onClose,
   onRefresh,
 }: TaskDetailDrawerProps) {
   const { showToast } = useToast();
   const [commentBody, setCommentBody] = useState("");
   const [newSubtaskTitle, setNewSubtaskTitle] = useState("");
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [nowMs, setNowMs] = useState<number | null>(null);
   const [confirmDeleteTaskId, setConfirmDeleteTaskId] = useState<string | null>(
     null,
   );
@@ -73,16 +76,23 @@ export function TaskDetailDrawer({
 
   useEffect(() => {
     if (!isTiming) return;
-    const interval = setInterval(() => setNowMs(Date.now()), 5000);
+    const tick = () => startTransition(() => setNowMs(Date.now()));
+    tick();
+    const interval = setInterval(tick, 5000);
     return () => clearInterval(interval);
   }, [isTiming]);
 
   if (!task) return null;
 
   const confirmDelete = confirmDeleteTaskId === task.id;
+  const referenceNow = serverNowIso ?? new Date(0).toISOString();
+  const referenceMs = nowMs ?? (serverNowIso ? Date.parse(serverNowIso) : 0);
 
-  const meta = getDeadlineMeta(task.due_date, task.status);
-  const liveLoggedHours = calculateLoggedHours(task.time_entries, nowMs);
+  const meta = getDeadlineMeta(task.due_date, task.status, referenceNow);
+  const liveLoggedHours =
+    nowMs === null
+      ? task.logged_hours
+      : calculateLoggedHours(task.time_entries, nowMs);
   const doneSubtasks = task.subtasks.filter((s) => s.is_done).length;
 
   const handleFieldUpdate = async (
@@ -297,7 +307,7 @@ export function TaskDetailDrawer({
             Timeline
           </span>
           <span className="font-body text-body-sm">
-            {getRunningText(task.start_date, task.created_at)}
+            {getRunningText(task.start_date, task.created_at, referenceNow)}
           </span>
         </div>
 
@@ -447,6 +457,17 @@ export function TaskDetailDrawer({
         )}
       </div>
 
+      {/* Attachments */}
+      <div className="pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant">
+        <TaskAttachmentsList
+          taskId={task.id}
+          attachments={task.attachments}
+          canEdit={canEdit}
+          compact
+          onChanged={onRefresh}
+        />
+      </div>
+
       {/* Status History */}
       <div className="flex flex-col gap-2 pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant">
         <h3 className="font-body text-label-lg">Status history</h3>
@@ -462,12 +483,12 @@ export function TaskDetailDrawer({
                 : h.to_value
                   ? ` (${h.to_value})`
                   : ""}{" "}
-              · {formatRelativeTime(h.created_at)}
+              · {formatRelativeTime(h.created_at, referenceMs)}
             </p>
           ))
         ) : (
           <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            Created {formatRelativeTime(task.created_at)}
+            Created {formatRelativeTime(task.created_at, referenceMs)}
           </p>
         )}
       </div>
@@ -488,7 +509,7 @@ export function TaskDetailDrawer({
               </span>{" "}
               ·{" "}
               <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                {formatRelativeTime(c.created_at)}
+                {formatRelativeTime(c.created_at, referenceMs)}
               </span>
               <p className="mt-1">{c.body}</p>
             </div>

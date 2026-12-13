@@ -1,4 +1,4 @@
--- cadences Task & Responsibility Hub
+-- OTgrip Tasks â€” Team Task & Responsibility Hub
 -- Migration 0001: Enums, Tables, Indexes, Triggers, Views, and Functions
 
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
@@ -175,7 +175,7 @@ CREATE TABLE IF NOT EXISTS public.notifications (
 
 CREATE TABLE IF NOT EXISTS public.workspace_settings (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  company_name text NOT NULL DEFAULT 'cadences Technologies',
+  company_name text NOT NULL DEFAULT 'OTgrip Tasks',
   default_capacity integer NOT NULL DEFAULT 5 CHECK (default_capacity > 0 AND default_capacity <= 50),
   warn_approaching_hours integer NOT NULL DEFAULT 48 CHECK (warn_approaching_hours >= 1),
   notify_approaching boolean NOT NULL DEFAULT true,
@@ -263,12 +263,10 @@ SET search_path = public
 AS $$
 DECLARE
   default_role_id uuid;
-  meta_role_slug text;
 BEGIN
-  meta_role_slug := COALESCE(NEW.raw_user_meta_data ->> 'role_slug', 'member');
-  SELECT id INTO default_role_id FROM public.roles WHERE slug::text = meta_role_slug LIMIT 1;
+  SELECT id INTO default_role_id FROM public.roles WHERE slug = 'member' LIMIT 1;
   IF default_role_id IS NULL THEN
-    SELECT id INTO default_role_id FROM public.roles WHERE slug = 'member' LIMIT 1;
+    RAISE EXCEPTION 'The Member role must exist before Auth users can be created.';
   END IF;
 
   INSERT INTO public.profiles (
@@ -287,7 +285,7 @@ BEGIN
     NEW.raw_user_meta_data ->> 'avatar_url',
     NEW.raw_user_meta_data ->> 'department',
     NEW.raw_user_meta_data ->> 'phone',
-    COALESCE(NULLIF(NEW.raw_user_meta_data ->> 'role_id', '')::uuid, default_role_id)
+    default_role_id
   )
   ON CONFLICT (id) DO NOTHING;
 
@@ -513,7 +511,7 @@ BEGIN
 END;
 $$;
 
--- cadences Task & Responsibility Hub
+-- OTgrip Tasks â€” Team Task & Responsibility Hub
 -- Migration 0002: Helper Functions, Row Level Security (RLS), Realtime, and Storage Policies
 
 -- ---------------------------------------------------------------------------
@@ -867,6 +865,23 @@ CREATE POLICY "avatars_authenticated_upload" ON storage.objects
     )
   );
 
+CREATE POLICY "avatars_owner_or_admin_update" ON storage.objects
+  FOR UPDATE TO authenticated
+  USING (
+    bucket_id = 'avatars'
+    AND (
+      public.is_admin()
+      OR (storage.foldername(name))[1] = auth.uid()::text
+    )
+  )
+  WITH CHECK (
+    bucket_id = 'avatars'
+    AND (
+      public.is_admin()
+      OR (storage.foldername(name))[1] = auth.uid()::text
+    )
+  );
+
 CREATE POLICY "avatars_owner_or_admin_update_delete" ON storage.objects
   FOR DELETE TO authenticated
   USING (
@@ -920,7 +935,7 @@ CREATE POLICY "task_attachments_bucket_delete" ON storage.objects
     )
   );
 
--- cadences Task & Responsibility Hub
+-- OTgrip Tasks â€” Team Task & Responsibility Hub
 -- Seed Data: Roles, Responsibilities, Workspace Settings, 8 People, 3 Projects, 25 Tasks, Subtasks, Comments, Time Entries & Notifications
 
 -- ---------------------------------------------------------------------------
@@ -929,7 +944,7 @@ CREATE POLICY "task_attachments_bucket_delete" ON storage.objects
 INSERT INTO public.workspace_settings (id, company_name, default_capacity, warn_approaching_hours, notify_approaching, notify_overdue, notify_overload)
 VALUES (
   '00000000-0000-0000-0000-000000000001',
-  'cadences Technologies',
+  'OTgrip Tasks',
   5,
   48,
   true,
@@ -972,7 +987,7 @@ ON CONFLICT (id) DO NOTHING;
 INSERT INTO public.projects (id, name, description, color)
 VALUES
   ('30000000-0000-0000-0000-000000000001', 'Platform Core', 'API reliability, billing infrastructure, and database performance.', '#A33E00'),
-  ('30000000-0000-0000-0000-000000000002', 'Design System', 'cadences UI tokens, accessibility, and web app components.', '#0F766E'),
+  ('30000000-0000-0000-0000-000000000002', 'Design System', 'OTgrip Tasks UI tokens, accessibility, and web app components.', '#0F766E'),
   ('30000000-0000-0000-0000-000000000003', 'Security & Ops', 'SOC2 compliance, SSO, cloud autoscaling, and people operations.', '#BB0013')
 ON CONFLICT (name) DO NOTHING;
 
@@ -1042,7 +1057,7 @@ BEGIN
   -- User-specific responsibilities
   INSERT INTO public.responsibilities (id, title, description, user_id) VALUES
     ('21000000-0000-0000-0000-000000000001', 'API Reliability & SLAs', 'Keep production API uptime above 99.95%.', u2),
-    ('21000000-0000-0000-0000-000000000002', 'cadences Design System governance', 'Maintain design tokens and UI quality bar.', u3),
+    ('21000000-0000-0000-0000-000000000002', 'OTgrip Tasks Design System governance', 'Maintain design tokens and UI quality bar.', u3),
     ('21000000-0000-0000-0000-000000000003', 'Frontend accessibility & keyboard nav', 'Ensure WCAG AA compliance across views.', u4),
     ('21000000-0000-0000-0000-000000000004', 'SOC2 Type II compliance audits', 'Coordinate quarterly access reviews.', u5),
     ('21000000-0000-0000-0000-000000000005', 'Cloud reliability & Kubernetes autoscaling', 'Manage cluster capacity and backups.', u6),
@@ -1159,7 +1174,7 @@ BEGIN
     ('80000000-0000-0000-0000-000000000001', '60000000-0000-0000-0000-000000000101', u2, 'Benchmarks look solid at 12k req/s with p99 under 4ms.', now() - interval '2 hours'),
     ('80000000-0000-0000-0000-000000000002', '60000000-0000-0000-0000-000000000101', u5, 'Reviewing the burst-limit fallback behavior this afternoon.', now() - interval '45 minutes'),
     ('80000000-0000-0000-0000-000000000003', '60000000-0000-0000-0000-000000000102', u5, 'Waiting on Okta export from IT.', now() - interval '5 hours'),
-    ('80000000-0000-0000-0000-000000000004', '60000000-0000-0000-0000-000000000104', u3, 'Updated empty-state cards to match cadences surface tokens.', now() - interval '3 hours')
+    ('80000000-0000-0000-0000-000000000004', '60000000-0000-0000-0000-000000000104', u3, 'Updated empty-state cards to match OTgrip Tasks surface tokens.', now() - interval '3 hours')
   ON CONFLICT (id) DO NOTHING;
 
   -- ---------------------------------------------------------------------------
@@ -1176,4 +1191,191 @@ BEGIN
   -- Generate initial deadline notifications
   PERFORM public.generate_deadline_notifications();
 END $$;
+
+-- Migration 0005: Event logging tables, access rules, and private storage.
+
+-- Event logging, task links, and private event attachments.
+
+CREATE TABLE IF NOT EXISTS public.event_logs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  title text NOT NULL CHECK (char_length(title) BETWEEN 2 AND 180),
+  event_date date NOT NULL,
+  location text,
+  experience text,
+  created_by uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS event_logs_date_idx
+  ON public.event_logs (event_date DESC, created_at DESC);
+CREATE INDEX IF NOT EXISTS event_logs_creator_idx
+  ON public.event_logs (created_by);
+
+CREATE TABLE IF NOT EXISTS public.event_log_tasks (
+  event_log_id uuid NOT NULL REFERENCES public.event_logs(id) ON DELETE CASCADE,
+  task_id uuid NOT NULL REFERENCES public.tasks(id) ON DELETE CASCADE,
+  linked_by uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (event_log_id, task_id)
+);
+
+CREATE INDEX IF NOT EXISTS event_log_tasks_task_idx
+  ON public.event_log_tasks (task_id);
+
+CREATE TABLE IF NOT EXISTS public.event_log_attachments (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  event_log_id uuid NOT NULL REFERENCES public.event_logs(id) ON DELETE CASCADE,
+  uploaded_by uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
+  file_name text NOT NULL,
+  file_path text NOT NULL UNIQUE,
+  content_type text,
+  size_bytes bigint CHECK (size_bytes IS NULL OR size_bytes >= 0),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS event_log_attachments_event_idx
+  ON public.event_log_attachments (event_log_id, created_at DESC);
+
+CREATE OR REPLACE FUNCTION public.can_access_event_log(target_event_log_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT auth.uid() IS NOT NULL
+    AND EXISTS (
+      SELECT 1 FROM public.event_logs e WHERE e.id = target_event_log_id
+    );
+$$;
+
+CREATE OR REPLACE FUNCTION public.can_manage_event_log(target_event_log_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT auth.uid() IS NOT NULL
+    AND public.current_user_role() <> 'viewer'::public.app_role
+    AND EXISTS (
+      SELECT 1 FROM public.event_logs e
+      WHERE e.id = target_event_log_id
+        AND (e.created_by = auth.uid() OR public.is_admin_or_manager())
+    );
+$$;
+
+DROP TRIGGER IF EXISTS event_logs_set_updated_at ON public.event_logs;
+CREATE TRIGGER event_logs_set_updated_at
+BEFORE UPDATE ON public.event_logs
+FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+ALTER TABLE public.event_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.event_log_tasks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.event_log_attachments ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS event_logs_select_authenticated ON public.event_logs;
+CREATE POLICY event_logs_select_authenticated ON public.event_logs
+  FOR SELECT TO authenticated USING (auth.uid() IS NOT NULL);
+
+DROP POLICY IF EXISTS event_logs_insert_non_viewer ON public.event_logs;
+CREATE POLICY event_logs_insert_non_viewer ON public.event_logs
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    created_by = auth.uid()
+    AND public.current_user_role() <> 'viewer'::public.app_role
+  );
+
+DROP POLICY IF EXISTS event_logs_update_owner_or_manager ON public.event_logs;
+CREATE POLICY event_logs_update_owner_or_manager ON public.event_logs
+  FOR UPDATE TO authenticated
+  USING (public.can_manage_event_log(id))
+  WITH CHECK (public.can_manage_event_log(id));
+
+DROP POLICY IF EXISTS event_logs_delete_owner_or_manager ON public.event_logs;
+CREATE POLICY event_logs_delete_owner_or_manager ON public.event_logs
+  FOR DELETE TO authenticated
+  USING (public.can_manage_event_log(id));
+
+DROP POLICY IF EXISTS event_log_tasks_select_accessible ON public.event_log_tasks;
+CREATE POLICY event_log_tasks_select_accessible ON public.event_log_tasks
+  FOR SELECT TO authenticated
+  USING (
+    public.can_manage_event_log(event_log_id)
+    OR (
+      public.can_access_event_log(event_log_id)
+      AND public.can_access_task(task_id)
+    )
+  );
+
+DROP POLICY IF EXISTS event_log_tasks_write_owner_or_manager ON public.event_log_tasks;
+CREATE POLICY event_log_tasks_write_owner_or_manager ON public.event_log_tasks
+  FOR ALL TO authenticated
+  USING (public.can_manage_event_log(event_log_id))
+  WITH CHECK (
+    public.can_manage_event_log(event_log_id)
+    AND public.can_access_task(task_id)
+  );
+
+DROP POLICY IF EXISTS event_log_attachments_select_authenticated ON public.event_log_attachments;
+CREATE POLICY event_log_attachments_select_authenticated ON public.event_log_attachments
+  FOR SELECT TO authenticated
+  USING (public.can_access_event_log(event_log_id));
+
+DROP POLICY IF EXISTS event_log_attachments_insert_owner_or_manager ON public.event_log_attachments;
+CREATE POLICY event_log_attachments_insert_owner_or_manager ON public.event_log_attachments
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    public.can_manage_event_log(event_log_id)
+    AND uploaded_by = auth.uid()
+  );
+
+DROP POLICY IF EXISTS event_log_attachments_delete_owner_or_manager ON public.event_log_attachments;
+CREATE POLICY event_log_attachments_delete_owner_or_manager ON public.event_log_attachments
+  FOR DELETE TO authenticated
+  USING (public.can_manage_event_log(event_log_id));
+
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES ('event-attachments', 'event-attachments', false, 10485760, NULL)
+ON CONFLICT (id) DO UPDATE SET
+  public = false,
+  file_size_limit = 10485760,
+  allowed_mime_types = NULL;
+
+DROP POLICY IF EXISTS event_attachments_bucket_read ON storage.objects;
+CREATE POLICY event_attachments_bucket_read ON storage.objects
+  FOR SELECT TO authenticated
+  USING (
+    bucket_id = 'event-attachments'
+    AND CASE
+      WHEN (storage.foldername(name))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      THEN public.can_access_event_log(((storage.foldername(name))[1])::uuid)
+      ELSE false
+    END
+  );
+
+DROP POLICY IF EXISTS event_attachments_bucket_insert ON storage.objects;
+CREATE POLICY event_attachments_bucket_insert ON storage.objects
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    bucket_id = 'event-attachments'
+    AND CASE
+      WHEN (storage.foldername(name))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      THEN public.can_manage_event_log(((storage.foldername(name))[1])::uuid)
+      ELSE false
+    END
+  );
+
+DROP POLICY IF EXISTS event_attachments_bucket_delete ON storage.objects;
+CREATE POLICY event_attachments_bucket_delete ON storage.objects
+  FOR DELETE TO authenticated
+  USING (
+    bucket_id = 'event-attachments'
+    AND CASE
+      WHEN (storage.foldername(name))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      THEN public.can_manage_event_log(((storage.foldername(name))[1])::uuid)
+      ELSE false
+    END
+  );
 

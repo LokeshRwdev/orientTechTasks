@@ -423,6 +423,93 @@ export interface Database {
         };
         Relationships: [];
       };
+      event_logs: {
+        Row: {
+          id: string;
+          title: string;
+          event_date: string;
+          location: string | null;
+          experience: string | null;
+          created_by: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          title: string;
+          event_date: string;
+          location?: string | null;
+          experience?: string | null;
+          created_by: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          title?: string;
+          event_date?: string;
+          location?: string | null;
+          experience?: string | null;
+          created_by?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      event_log_tasks: {
+        Row: {
+          event_log_id: string;
+          task_id: string;
+          linked_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          event_log_id: string;
+          task_id: string;
+          linked_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          event_log_id?: string;
+          task_id?: string;
+          linked_by?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      event_log_attachments: {
+        Row: {
+          id: string;
+          event_log_id: string;
+          uploaded_by: string | null;
+          file_name: string;
+          file_path: string;
+          content_type: string | null;
+          size_bytes: number | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          event_log_id: string;
+          uploaded_by?: string | null;
+          file_name: string;
+          file_path: string;
+          content_type?: string | null;
+          size_bytes?: number | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          event_log_id?: string;
+          uploaded_by?: string | null;
+          file_name?: string;
+          file_path?: string;
+          content_type?: string | null;
+          size_bytes?: number | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
       notifications: {
         Row: {
           id: string;
@@ -508,6 +595,14 @@ export interface Database {
       };
       is_admin_or_manager: {
         Args: Record<PropertyKey, never>;
+        Returns: boolean;
+      };
+      can_access_event_log: {
+        Args: { target_event_log_id: string };
+        Returns: boolean;
+      };
+      can_manage_event_log: {
+        Args: { target_event_log_id: string };
         Returns: boolean;
       };
       generate_deadline_notifications: {

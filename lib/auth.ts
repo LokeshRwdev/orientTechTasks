@@ -1,8 +1,10 @@
+import { io } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import type { AppRole } from "@/types/database";
 import type { PermissionKey, ProfileRecord } from "@/types/cadence";
+import { getSupabasePublishableKey } from "@/lib/supabase/env";
 
 export interface AuthContext {
   userId: string;
@@ -13,8 +15,9 @@ export interface AuthContext {
 }
 
 export async function getAuthContext(): Promise<AuthContext | null> {
+  await io();
   await cookies();
-  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !getSupabasePublishableKey()) {
     return null;
   }
 

@@ -3,11 +3,12 @@
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ArrowLeft, Upload, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Pencil, Phone, X } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge, Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
+import { PhoneForm, UpdatePasswordForm } from "@/components/account/AccountForms";
 import {
   addResponsibilityAction,
   deleteResponsibilityAction,
@@ -16,7 +17,6 @@ import {
   markAllNotificationsReadAction,
   markNotificationReadAction,
 } from "@/actions/notifications";
-import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/components/providers/ToastProvider";
 import { daysDiffFromToday, getDeadlineMeta } from "@/lib/dates";
 import {
@@ -40,8 +40,9 @@ interface PersonProfilePageClientProps {
   responsibilities: ResponsibilityRecord[];
   notifications: NotificationRecord[];
   canManageDuties: boolean;
-  canEditAvatar: boolean;
+  canEditMemberPhone: boolean;
   canCreateTask: boolean;
+  serverNowIso: string;
 }
 
 export function PersonProfilePageClient({
@@ -51,13 +52,15 @@ export function PersonProfilePageClient({
   responsibilities,
   notifications,
   canManageDuties,
-  canEditAvatar,
+  canEditMemberPhone,
   canCreateTask,
+  serverNowIso,
 }: PersonProfilePageClientProps) {
   const router = useRouter();
   const { showToast } = useToast();
   const [newResp, setNewResp] = useState("");
-  const [uploading, setUploading] = useState(false);
+  const [editingPhone, setEditingPhone] = useState(false);
+  const isOwnProfile = currentUser.id === person.id;
 
   const memberTasks = useMemo(
     () =>
@@ -69,7 +72,7 @@ export function PersonProfilePageClient({
   const currentTasks = memberTasks.filter((t) => t.status !== "done");
   const completedTasks = memberTasks.filter((t) => t.status === "done");
   const overdueTasks = currentTasks.filter((t) => {
-    const d = daysDiffFromToday(t.due_date);
+    const d = daysDiffFromToday(t.due_date, serverNowIso);
     return d !== null && d < 0;
   });
 
@@ -84,42 +87,6 @@ export function PersonProfilePageClient({
   const roleResps = responsibilities.filter(
     (r) => person.role_id && r.role_id === person.role_id && !r.user_id,
   );
-
-  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploading(true);
-    try {
-      const supabase = createClient();
-      const ext = file.name.split(".").pop() || "jpg";
-      const filePath = `${person.id}/avatar-${Date.now()}.${ext}`;
-      const { error: upErr } = await supabase.storage
-        .from("avatars")
-        .upload(filePath, file, { upsert: true });
-      if (upErr) throw upErr;
-
-      const { data: pub } = supabase.storage
-        .from("avatars")
-        .getPublicUrl(filePath);
-      const { error: profErr } = await supabase
-        .from("profiles")
-        .update({ avatar_url: pub.publicUrl })
-        .eq("id", person.id);
-      if (profErr) throw profErr;
-
-      showToast("Avatar updated");
-      router.refresh();
-    } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "Failed to upload avatar",
-        {
-          variant: "error",
-        },
-      );
-    } finally {
-      setUploading(false);
-    }
-  };
 
   const handleAddResp = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -162,25 +129,10 @@ export function PersonProfilePageClient({
       </div>
 
       {/* Header Card */}
-      <Card className="p-6 flex flex-col md:flex-row md:items-center justify-between gap-6">
+      <Card className="p-4 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-5 sm:gap-6">
         <div className="flex items-center gap-4 min-w-0">
           <div className="relative">
-            <Avatar src={person.avatar_url} name={person.full_name} size="xl" />
-            {canEditAvatar && (
-              <label
-                title="Upload avatar"
-                className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-center cursor-pointer hover:border-light-primary"
-              >
-                <Upload className="w-3.5 h-3.5" aria-hidden="true" />
-                <input
-                  type="file"
-                  accept="image/*"
-                  disabled={uploading}
-                  onChange={handleAvatarUpload}
-                  className="sr-only"
-                />
-              </label>
-            )}
+            <Avatar src={person.avatar_url} name={person.full_name} size="2xl" />
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2.5 flex-wrap">
@@ -200,10 +152,40 @@ export function PersonProfilePageClient({
               {person.department || "General"} · {person.email} · Joined{" "}
               {person.joined_on}
             </p>
+            <div className="mt-2">
+              {editingPhone ? (
+                <PhoneForm
+                  key={`${person.id}-${person.phone ?? ""}`}
+                  compact
+                  userId={person.id}
+                  initialPhone={person.phone}
+                  onSaved={() => {
+                    setEditingPhone(false);
+                    router.refresh();
+                  }}
+                  onCancel={() => setEditingPhone(false)}
+                />
+              ) : (
+                <div className="flex flex-wrap items-center gap-2 text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  <Phone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>{person.phone || "No phone added"}</span>
+                  {canEditMemberPhone && (
+                    <button
+                      type="button"
+                      onClick={() => setEditingPhone(true)}
+                      className="inline-flex items-center gap-1 font-body text-label-md text-light-primary dark:text-dark-primary hover:underline cursor-pointer"
+                    >
+                      <Pencil className="w-3 h-3" aria-hidden="true" />
+                      <span>{person.phone ? "Edit phone" : "Add phone"}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-6 shrink-0">
+        <div className="flex items-center justify-between sm:justify-start gap-4 sm:gap-6 shrink-0">
           <div className="text-center">
             <p className="font-headline text-headline-lg tabular-nums">
               {currentTasks.length}
@@ -232,7 +214,7 @@ export function PersonProfilePageClient({
       </Card>
 
       {/* Capacity & Overload Warning */}
-      <Card className="p-5 flex flex-col gap-3">
+        <Card className="p-4 sm:p-5 flex flex-col gap-3">
         <div className="flex items-center justify-between gap-2">
           <div>
             <h2 className="font-headline text-headline-md">
@@ -267,7 +249,7 @@ export function PersonProfilePageClient({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Ongoing Responsibilities */}
-        <Card className="lg:col-span-5 p-6 flex flex-col gap-4">
+        <Card className="lg:col-span-5 p-4 sm:p-6 flex flex-col gap-4">
           <h2 className="font-headline text-headline-md">
             Responsibilities ({personalResps.length + roleResps.length})
           </h2>
@@ -331,7 +313,7 @@ export function PersonProfilePageClient({
         </Card>
 
         {/* Current & Completed Tasks */}
-        <Card className="lg:col-span-7 p-6 flex flex-col gap-5">
+        <Card className="lg:col-span-7 p-4 sm:p-6 flex flex-col gap-5">
           <div>
             <h2 className="font-headline text-headline-md">
               Current tasks ({currentTasks.length})
@@ -343,7 +325,7 @@ export function PersonProfilePageClient({
                 </p>
               ) : (
                 currentTasks.map((t) => {
-                  const meta = getDeadlineMeta(t.due_date, t.status);
+                  const meta = getDeadlineMeta(t.due_date, t.status, serverNowIso);
                   return (
                     <Link
                       key={t.id}
@@ -413,6 +395,20 @@ export function PersonProfilePageClient({
           </div>
         </Card>
       </div>
+
+      {isOwnProfile && (
+        <Card className="p-4 sm:p-5 flex flex-col gap-3">
+          <div>
+            <h2 className="font-headline text-headline-md">
+              Account security
+            </h2>
+            <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Update your sign-in password (minimum 8 characters).
+            </p>
+          </div>
+          <UpdatePasswordForm />
+        </Card>
+      )}
     </AppShell>
   );
 }

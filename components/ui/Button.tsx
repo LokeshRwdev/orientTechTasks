@@ -10,7 +10,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant = "primary", size = "md", type = "button", ...props }, ref) => {
     const variantClasses = {
       primary:
-        "bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:bg-light-primary-container dark:hover:bg-dark-primary-container dark:hover:text-dark-on-primary-container focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary",
+        "bg-light-primary dark:bg-dark-primary text-white hover:bg-light-primary-container dark:hover:bg-dark-primary-container focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary",
       secondary:
         "bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container focus-visible:ring-2 focus-visible:ring-light-primary",
       ghost:
@@ -38,6 +38,11 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
           className,
         )}
         {...props}
+        style={
+          variant === "primary"
+            ? { ...props.style, color: "#ffffff" }
+            : props.style
+        }
       />
     );
   },

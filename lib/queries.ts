@@ -1,9 +1,12 @@
 import { createClient } from "@/lib/supabase/server";
+import { getAttachmentsBucket } from "@/lib/supabase/env";
 import { calculateLoggedHours } from "@/lib/utils";
 import type {
   ActivityLogRecord,
   AttachmentRecord,
   CommentRecord,
+  EventLogRecord,
+  EventLogTaskRecord,
   NotificationRecord,
   PermissionKey,
   ProfileRecord,
@@ -17,6 +20,7 @@ import type {
   WorkspaceSettingsRecord,
 } from "@/types/cadence";
 import type { AppRole } from "@/types/database";
+import type { Database } from "@/types/database";
 
 function pickSingle<T>(val: T | T[] | null | undefined): T | null {
   if (!val) return null;
@@ -51,8 +55,8 @@ export function mapProfileRow(row: any): ProfileRecord {
   };
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 function mapTaskRow(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   row: any,
   profilesMap: Map<string, ProfileRecord>,
 ): TaskRecord {
@@ -286,7 +290,31 @@ export async function getTasks(includeArchived = false): Promise<TaskRecord[]> {
   const { data, error } = await query;
   if (error || !data) return [];
 
-  return data.map((row) => mapTaskRow(row, profilesMap));
+  const tasks = data.map((row) => mapTaskRow(row, profilesMap));
+  const allPaths = tasks.flatMap((t) => t.attachments.map((a) => a.file_path));
+
+  if (allPaths.length > 0) {
+    const { data: signedList } = await supabase.storage
+      .from(getAttachmentsBucket())
+      .createSignedUrls(allPaths, 3600);
+
+    if (signedList) {
+      const urlMap = new Map<string, string>();
+      for (const item of signedList) {
+        if (item.path && item.signedUrl) {
+          urlMap.set(item.path, item.signedUrl);
+        }
+      }
+      for (const task of tasks) {
+        task.attachments = task.attachments.map((att) => ({
+          ...att,
+          signedUrl: urlMap.get(att.file_path),
+        }));
+      }
+    }
+  }
+
+  return tasks;
 }
 
 export async function getTaskById(taskId: string): Promise<TaskRecord | null> {
@@ -321,10 +349,11 @@ export async function getTaskById(taskId: string): Promise<TaskRecord | null> {
 
   // Generate short-lived signed URLs for task attachments
   if (task.attachments.length > 0) {
+    const bucket = getAttachmentsBucket();
     const withUrls = await Promise.all(
       task.attachments.map(async (att) => {
         const { data: signed } = await supabase.storage
-          .from("task-attachments")
+          .from(bucket)
           .createSignedUrl(att.file_path, 3600);
         return { ...att, signedUrl: signed?.signedUrl };
       }),
@@ -333,6 +362,137 @@ export async function getTaskById(taskId: string): Promise<TaskRecord | null> {
   }
 
   return task;
+}
+
+type EventLogRow = Database["public"]["Tables"]["event_logs"]["Row"];
+
+async function hydrateEventLogs(rows: EventLogRow[]): Promise<EventLogRecord[]> {
+  if (rows.length === 0) return [];
+  const supabase = await createClient();
+  const eventIds = rows.map((event) => event.id);
+  const [profiles, { data: linkRows }, { data: attachmentRows }] = await Promise.all([
+    getProfiles(),
+    supabase
+      .from("event_log_tasks")
+      .select("event_log_id, task_id")
+      .in("event_log_id", eventIds),
+    supabase
+      .from("event_log_attachments")
+      .select("id, event_log_id, uploaded_by, file_name, file_path, content_type, size_bytes, created_at")
+      .in("event_log_id", eventIds)
+      .order("created_at", { ascending: false }),
+  ]);
+
+  const taskIds = [...new Set((linkRows ?? []).map((link) => link.task_id))];
+  const { data: taskRows } = taskIds.length
+    ? await supabase
+        .from("tasks")
+        .select("id, task_key, title, status")
+        .in("id", taskIds)
+    : { data: [] };
+
+  const paths = (attachmentRows ?? []).map((attachment) => attachment.file_path);
+  const { data: signedRows } = paths.length
+    ? await supabase
+        .storage.from("event-attachments")
+        .createSignedUrls(paths, 3600)
+    : { data: [] };
+  const signedUrlByPath = new Map(
+    (signedRows ?? [])
+      .filter((item) => item.path && item.signedUrl)
+      .map((item) => [item.path!, item.signedUrl!]),
+  );
+  const profileById = new Map(profiles.map((profile) => [profile.id, profile]));
+  const taskById = new Map((taskRows ?? []).map((task) => [task.id, task]));
+  const linksByEvent = new Map<string, string[]>();
+  for (const link of linkRows ?? []) {
+    const ids = linksByEvent.get(link.event_log_id) ?? [];
+    ids.push(link.task_id);
+    linksByEvent.set(link.event_log_id, ids);
+  }
+  const attachmentsByEvent = new Map<
+    string,
+    EventLogRecord["attachments"]
+  >();
+  for (const attachment of attachmentRows ?? []) {
+    const list = attachmentsByEvent.get(attachment.event_log_id) ?? [];
+    list.push({ ...attachment, signedUrl: signedUrlByPath.get(attachment.file_path) });
+    attachmentsByEvent.set(attachment.event_log_id, list);
+  }
+
+  return rows.map((event) => {
+    const creator = profileById.get(event.created_by);
+    const linkedTaskIds = linksByEvent.get(event.id) ?? [];
+    return {
+      ...event,
+      creator: creator
+        ? {
+            id: creator.id,
+            full_name: creator.full_name,
+            avatar_url: creator.avatar_url,
+          }
+        : null,
+      linkedTaskIds,
+      linkedTasks: linkedTaskIds
+        .map((id) => taskById.get(id))
+        .filter((task): task is NonNullable<typeof task> => Boolean(task)),
+      attachments: attachmentsByEvent.get(event.id) ?? [],
+    };
+  });
+}
+
+export async function getEventLogs(): Promise<EventLogRecord[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("event_logs")
+    .select("*")
+    .order("event_date", { ascending: false })
+    .order("created_at", { ascending: false });
+  if (error || !data) return [];
+  return hydrateEventLogs(data);
+}
+
+export async function getEventLogById(
+  eventLogId: string,
+): Promise<EventLogRecord | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("event_logs")
+    .select("*")
+    .eq("id", eventLogId)
+    .maybeSingle();
+  if (error || !data) return null;
+  const [event] = await hydrateEventLogs([data]);
+  return event ?? null;
+}
+
+export async function getEventLogsForTask(
+  taskId: string,
+): Promise<EventLogRecord[]> {
+  const supabase = await createClient();
+  const { data: links, error: linkError } = await supabase
+    .from("event_log_tasks")
+    .select("event_log_id")
+    .eq("task_id", taskId);
+  if (linkError || !links?.length) return [];
+
+  const { data: eventRows, error } = await supabase
+    .from("event_logs")
+    .select("*")
+    .in("id", links.map((link) => link.event_log_id))
+    .order("event_date", { ascending: false });
+  if (error || !eventRows) return [];
+  return hydrateEventLogs(eventRows);
+}
+
+export async function getLinkableTasks(): Promise<EventLogTaskRecord[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("tasks")
+    .select("id, task_key, title, status")
+    .eq("archived", false)
+    .order("created_at", { ascending: false });
+  return error || !data ? [] : data;
 }
 
 function rowOrData<T>(val: T): T {

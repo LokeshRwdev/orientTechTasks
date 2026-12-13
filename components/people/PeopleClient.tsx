@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
   DndContext,
@@ -11,15 +12,15 @@ import {
   useSensors,
   type DragEndEvent,
 } from "@dnd-kit/core";
-import { GripVertical, LayoutGrid, Rows3, UserPlus, Users } from "lucide-react";
+import { GripVertical, Pencil, UserPlus, Users } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
-import { Avatar } from "@/components/ui/Avatar";
 import { Badge, Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/Feedback";
 import { MemberModal } from "@/components/people/MemberModal";
 import { PersonProfileDrawer } from "@/components/people/PersonProfileDrawer";
 import { toggleAssigneeAction } from "@/actions/tasks";
+import { toggleMemberStatusAction } from "@/actions/people";
 import {
   markAllNotificationsReadAction,
   markNotificationReadAction,
@@ -27,7 +28,7 @@ import {
 import { useToast } from "@/components/providers/ToastProvider";
 import { useRealtimeWorkspace } from "@/lib/hooks/useRealtimeWorkspace";
 import { daysDiffFromToday } from "@/lib/dates";
-import { cn, getRoleBadgeClass } from "@/lib/utils";
+import { cn, getInitials, getRoleBadgeClass } from "@/lib/utils";
 import type {
   NotificationRecord,
   ProfileRecord,
@@ -47,6 +48,7 @@ interface PeopleClientProps {
   canManageDuties: boolean;
   isAdmin: boolean;
   canCreateTask: boolean;
+  serverNowIso: string;
 }
 
 function DraggableQuickTaskChip({ task }: { task: TaskRecord }) {
@@ -86,13 +88,21 @@ function DroppablePersonCard({
   activeCount,
   completedCount,
   overdueCount,
+  canManageUsers,
+  isSelf,
   onClick,
+  onEdit,
+  onToggleStatus,
 }: {
   user: ProfileRecord;
   activeCount: number;
   completedCount: number;
   overdueCount: number;
+  canManageUsers: boolean;
+  isSelf: boolean;
   onClick: () => void;
+  onEdit: () => void;
+  onToggleStatus: () => void;
 }) {
   const { isOver, setNodeRef } = useDroppable({
     id: `person:${user.id}`,
@@ -114,26 +124,33 @@ function DroppablePersonCard({
         interactive
         onClick={onClick}
         className={cn(
-          "h-full p-5 flex flex-col justify-between gap-4",
+          "group h-full overflow-hidden flex flex-col",
           isOver &&
             "ring-2 ring-light-primary dark:ring-dark-primary border-light-primary dark:border-dark-primary",
         )}
       >
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <Avatar src={user.avatar_url} name={user.full_name} size="lg" />
-            <div className="min-w-0">
-              <h2 className="font-body text-title-md text-light-on-surface dark:text-dark-on-surface truncate">
-                {user.full_name}
-              </h2>
-              <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
-                {user.department || "General"}
-              </p>
-            </div>
-          </div>
+        {/* Prominent Portrait Profile Picture Header */}
+        <div className="relative h-36 sm:h-44 w-full overflow-hidden bg-light-surface-container-low dark:bg-dark-surface-container border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-center shrink-0">
+          {user.avatar_url ? (
+            <Image
+              src={user.avatar_url}
+              alt={user.full_name}
+              fill
+              sizes="(max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw"
+              unoptimized
+              className="object-cover object-[center_20%] transition-transform duration-surface-enter group-hover:scale-[1.03]"
+            />
+          ) : (
+            <span
+              aria-label={user.full_name}
+              className="w-16 h-16 sm:w-24 sm:h-24 rounded-full inline-flex items-center justify-center font-headline text-headline-lg sm:text-display-lg-mobile bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container border border-light-outline-variant dark:border-dark-outline-variant select-none"
+            >
+              {getInitials(user.full_name)}
+            </span>
+          )}
           <span
             className={cn(
-              "px-2 py-0.5 rounded-full font-body text-label-md shrink-0",
+              "absolute top-2 right-2 sm:top-3 sm:right-3 px-2 py-0.5 sm:px-2.5 rounded-full font-body text-label-sm sm:text-label-md shadow-sm border border-light-outline-variant/60 dark:border-dark-outline-variant/60",
               getRoleBadgeClass(user.role?.slug),
             )}
           >
@@ -141,53 +158,96 @@ function DroppablePersonCard({
           </span>
         </div>
 
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-center justify-between text-label-md">
-            <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Workload
-            </span>
+        {/* Card Body */}
+        <div className="p-3 sm:p-5 flex-1 flex flex-col justify-between gap-2.5 sm:gap-4">
+          <div className="min-w-0">
+            <h2 className="font-headline text-title-md sm:text-headline-md text-light-on-surface dark:text-dark-on-surface truncate">
+              {user.full_name}
+            </h2>
+            <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+              {user.department || "General"}
+            </p>
+          </div>
+
+          <div className="flex flex-col gap-1 sm:gap-1.5">
+            <div className="flex items-center justify-between gap-1 text-label-sm sm:text-label-md">
+              <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Workload
+              </span>
+              <span
+                className={cn(
+                  "font-mono text-label-sm sm:text-mono-sm tabular-nums whitespace-nowrap",
+                  isOverloaded && "text-danger font-semibold",
+                )}
+              >
+                {activeCount}/{cap} active
+              </span>
+            </div>
+            <div className="w-full h-1.5 sm:h-2 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high overflow-hidden">
+              <div
+                className={cn("h-full rounded-full", barColor)}
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-1 pt-2 sm:pt-3 border-t border-light-outline-variant dark:border-dark-outline-variant text-label-sm sm:text-label-md">
             <span
               className={cn(
-                "font-mono text-mono-sm tabular-nums",
-                isOverloaded && "text-danger font-semibold",
+                "inline-flex items-center gap-1 sm:gap-1.5",
+                user.status === "active"
+                  ? "text-success"
+                  : "text-light-on-surface-variant dark:text-dark-on-surface-variant",
               )}
             >
-              {activeCount}/{cap} active
+              <span
+                className={cn(
+                  "w-1.5 h-1.5 rounded-full shrink-0",
+                  user.status === "active" ? "bg-success" : "bg-light-outline",
+                )}
+              />
+              <span className="capitalize">{user.status}</span>
             </span>
-          </div>
-          <div className="w-full h-2 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high overflow-hidden">
-            <div
-              className={cn("h-full rounded-full", barColor)}
-              style={{ width: `${pct}%` }}
-            />
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between pt-3 border-t border-light-outline-variant dark:border-dark-outline-variant text-label-md">
-          <span
-            className={cn(
-              "inline-flex items-center gap-1.5",
-              user.status === "active"
-                ? "text-success"
-                : "text-light-on-surface-variant dark:text-dark-on-surface-variant",
+            {overdueCount > 0 ? (
+              <Badge className="bg-danger-container text-on-danger-container">
+                {overdueCount} overdue
+              </Badge>
+            ) : (
+              <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums whitespace-nowrap">
+                {completedCount} done
+              </span>
             )}
-          >
-            <span
-              className={cn(
-                "w-1.5 h-1.5 rounded-full",
-                user.status === "active" ? "bg-success" : "bg-light-outline",
+          </div>
+
+          {canManageUsers && (
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 border-t border-light-outline-variant dark:border-dark-outline-variant pt-2.5 sm:pt-3">
+              <Button
+                size="sm"
+                variant="secondary"
+                className="px-2.5 sm:px-3"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onEdit();
+                }}
+                aria-label={`Edit ${user.full_name}`}
+              >
+                <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                Edit
+              </Button>
+              {!isSelf && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="px-2 sm:px-3"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onToggleStatus();
+                  }}
+                >
+                  {user.status === "active" ? "Deactivate" : "Reactivate"}
+                </Button>
               )}
-            />
-            <span className="capitalize">{user.status}</span>
-          </span>
-          {overdueCount > 0 ? (
-            <Badge className="bg-danger-container text-on-danger-container">
-              {overdueCount} overdue
-            </Badge>
-          ) : (
-            <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-              {completedCount} done
-            </span>
+            </div>
           )}
         </div>
       </Card>
@@ -206,12 +266,12 @@ export function PeopleClient({
   canManageDuties,
   isAdmin,
   canCreateTask,
+  serverNowIso,
 }: PeopleClientProps) {
   const router = useRouter();
   const { showToast } = useToast();
   useRealtimeWorkspace(currentUser.id);
 
-  const [view, setView] = useState<"grid" | "table">("grid");
   const [searchQuery, setSearchQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
@@ -251,7 +311,7 @@ export function PeopleClient({
     }
     for (const t of tasks) {
       if (t.archived) continue;
-      const diff = daysDiffFromToday(t.due_date);
+      const diff = daysDiffFromToday(t.due_date, serverNowIso);
       const isOverdue = t.status !== "done" && diff !== null && diff < 0;
       for (const a of t.assignees) {
         const cur = map.get(a.id);
@@ -264,7 +324,7 @@ export function PeopleClient({
       }
     }
     return map;
-  }, [profiles, tasks]);
+  }, [profiles, tasks, serverNowIso]);
 
   const quickAssignTasks = useMemo(() => {
     return tasks.filter((t) => !t.archived && t.status !== "done").slice(0, 3);
@@ -317,6 +377,17 @@ export function PeopleClient({
     router.refresh();
   };
 
+  const handleToggleMemberStatus = async (member: ProfileRecord) => {
+    const nextStatus = member.status === "active" ? "inactive" : "active";
+    const result = await toggleMemberStatusAction(member.id, nextStatus);
+    if (!result.ok) {
+      showToast(result.error, { variant: "error" });
+      return;
+    }
+    showToast(`${member.full_name} marked ${nextStatus}`);
+    router.refresh();
+  };
+
   return (
     <AppShell
       currentUser={currentUser}
@@ -333,7 +404,7 @@ export function PeopleClient({
       onSearchChange={setSearchQuery}
       canCreateTask={canCreateTask}
     >
-      {/* Page Header & View Switcher */}
+      {/* Page Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">
@@ -343,49 +414,41 @@ export function PeopleClient({
             Showing {filteredUsers.length} of {profiles.length} team members ·
             Drag a task onto any person to assign
           </p>
+          {!canManageUsers && (
+            <p className="mt-1 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Member onboarding and management require Admin or Manager access.
+            </p>
+          )}
         </div>
 
         <div className="flex items-center gap-3 self-start md:self-auto">
-          {canManageUsers && (
-            <Button
-              onClick={() => {
-                setEditingMember(null);
-                setMemberModalOpen(true);
+          <Button
+            disabled={!canManageUsers}
+            title={
+              canManageUsers
+                ? undefined
+                : "Admin or Manager access is required to add a team member."
+            }
+            onClick={() => {
+              setEditingMember(null);
+              setMemberModalOpen(true);
+            }}
+          >
+            <UserPlus
+              className="w-[18px] h-[18px] text-light-on-surface"
+              aria-hidden="true"
+              style={{
+                color: "white",
+              }}
+            />
+            <span
+              style={{
+                color: "white",
               }}
             >
-              <UserPlus className="w-[18px] h-[18px]" aria-hidden="true" />
-              <span>Add member</span>
-            </Button>
-          )}
-
-          <div className="inline-flex items-center p-1 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant">
-            <button
-              type="button"
-              onClick={() => setView("grid")}
-              className={cn(
-                "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm font-body text-label-lg transition-colors duration-state-change cursor-pointer",
-                view === "grid"
-                  ? "bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface shadow-sm"
-                  : "text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface",
-              )}
-            >
-              <LayoutGrid className="w-[18px] h-[18px]" aria-hidden="true" />
-              <span>Grid</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("table")}
-              className={cn(
-                "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm font-body text-label-lg transition-colors duration-state-change cursor-pointer",
-                view === "table"
-                  ? "bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface shadow-sm"
-                  : "text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface",
-              )}
-            >
-              <Rows3 className="w-[18px] h-[18px]" aria-hidden="true" />
-              <span>Table</span>
-            </button>
-          </div>
+              Add member
+            </span>
+          </Button>
         </div>
       </div>
 
@@ -431,17 +494,17 @@ export function PeopleClient({
           )}
         </Card>
 
-        {/* Grid / Table Views */}
+        {/* Team Grid */}
         {filteredUsers.length === 0 ? (
           <EmptyState
             icon={<Users className="w-5 h-5" aria-hidden="true" />}
             title="No matching team members"
             description="Adjust your search query or role/status filters to see team members."
           />
-        ) : view === "grid" ? (
+        ) : (
           <section
             aria-label="Team members grid"
-            className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 items-stretch"
+            className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4 items-stretch"
           >
             {filteredUsers.map((u) => {
               const s = statsMap.get(u.id) ?? {
@@ -456,125 +519,17 @@ export function PeopleClient({
                   activeCount={s.active}
                   completedCount={s.completed}
                   overdueCount={s.overdue}
+                  canManageUsers={canManageUsers}
+                  isSelf={u.id === currentUser.id}
                   onClick={() => setDrawerUserId(u.id)}
+                  onEdit={() => {
+                    setEditingMember(u);
+                    setMemberModalOpen(true);
+                  }}
+                  onToggleStatus={() => void handleToggleMemberStatus(u)}
                 />
               );
             })}
-          </section>
-        ) : (
-          <section
-            aria-label="Team members table"
-            className="w-full overflow-x-auto"
-          >
-            <Card className="overflow-hidden">
-              <table className="w-full text-left border-collapse">
-                <thead className="bg-light-surface-container-low dark:bg-dark-surface-container border-b border-light-outline-variant dark:border-dark-outline-variant">
-                  <tr>
-                    <th
-                      scope="col"
-                      className="px-4 py-3 text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant"
-                    >
-                      Member
-                    </th>
-                    <th
-                      scope="col"
-                      className="px-4 py-3 text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant"
-                    >
-                      Role
-                    </th>
-                    <th
-                      scope="col"
-                      className="px-4 py-3 text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant"
-                    >
-                      Department
-                    </th>
-                    <th
-                      scope="col"
-                      className="px-4 py-3 text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant"
-                    >
-                      Workload
-                    </th>
-                    <th
-                      scope="col"
-                      className="px-4 py-3 text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant"
-                    >
-                      Overdue
-                    </th>
-                    <th
-                      scope="col"
-                      className="px-4 py-3 text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant"
-                    >
-                      Status
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
-                  {filteredUsers.map((u) => {
-                    const s = statsMap.get(u.id) ?? {
-                      active: 0,
-                      completed: 0,
-                      overdue: 0,
-                    };
-                    const cap = u.capacity_limit || 5;
-                    return (
-                      <tr
-                        key={u.id}
-                        onClick={() => setDrawerUserId(u.id)}
-                        className="hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container cursor-pointer transition-colors duration-state-change"
-                      >
-                        <td className="px-4 py-3">
-                          <div className="flex items-center gap-3">
-                            <Avatar
-                              src={u.avatar_url}
-                              name={u.full_name}
-                              size="md"
-                            />
-                            <div>
-                              <p className="font-body text-body-md font-medium">
-                                {u.full_name}
-                              </p>
-                              <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                                {u.email}
-                              </p>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <span
-                            className={cn(
-                              "px-2 py-0.5 rounded-full text-label-md",
-                              getRoleBadgeClass(u.role?.slug),
-                            )}
-                          >
-                            {u.role?.name ?? "Member"}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 font-body text-body-sm">
-                          {u.department || "—"}
-                        </td>
-                        <td className="px-4 py-3 font-mono text-mono-sm tabular-nums">
-                          {s.active}/{cap}
-                        </td>
-                        <td className="px-4 py-3">
-                          {s.overdue > 0 ? (
-                            <Badge className="bg-danger-container text-on-danger-container">
-                              {s.overdue}
-                            </Badge>
-                          ) : (
-                            <span className="text-light-on-surface-variant">
-                              0
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 font-body text-body-sm capitalize">
-                          {u.status}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </Card>
           </section>
         )}
       </DndContext>
@@ -587,6 +542,7 @@ export function PeopleClient({
         canManageDuties={canManageDuties}
         isAdmin={isAdmin}
         currentUserId={currentUser.id}
+        serverNowIso={serverNowIso}
         onClose={() => setDrawerUserId(null)}
         onEdit={(m) => {
           setEditingMember(m);
@@ -601,6 +557,7 @@ export function PeopleClient({
         editingMember={editingMember}
         roles={roles}
         managers={managers}
+        defaultTodayStr={serverNowIso.slice(0, 10)}
         onSaved={() => router.refresh()}
       />
     </AppShell>

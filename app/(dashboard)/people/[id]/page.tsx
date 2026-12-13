@@ -26,6 +26,7 @@ async function PersonProfileContent({
 
   const person = profiles.find((p) => p.id === id);
   if (!person) notFound();
+  const serverNowIso = new Date().toISOString();
 
   return (
     <PersonProfilePageClient
@@ -35,8 +36,9 @@ async function PersonProfileContent({
       responsibilities={responsibilities}
       notifications={notifications}
       canManageDuties={canManageDuties(ctx)}
-      canEditAvatar={ctx.userId === person.id || canManageUsers(ctx)}
+      canEditMemberPhone={ctx.userId === person.id || canManageUsers(ctx)}
       canCreateTask={canCreateOrAssignTasks(ctx)}
+      serverNowIso={serverNowIso}
     />
   );
 }

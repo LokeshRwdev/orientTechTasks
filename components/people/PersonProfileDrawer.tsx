@@ -29,6 +29,7 @@ interface PersonProfileDrawerProps {
   canManageDuties: boolean;
   isAdmin: boolean;
   currentUserId: string;
+  serverNowIso?: string;
   onClose: () => void;
   onEdit: (member: ProfileRecord) => void;
   onRefresh: () => void;
@@ -42,6 +43,7 @@ export function PersonProfileDrawer({
   canManageDuties,
   isAdmin,
   currentUserId,
+  serverNowIso,
   onClose,
   onEdit,
   onRefresh,
@@ -58,7 +60,7 @@ export function PersonProfileDrawer({
   const activeTasks = memberTasks.filter((t) => t.status !== "done");
   const completedTasks = memberTasks.filter((t) => t.status === "done");
   const overdueTasks = activeTasks.filter((t) => {
-    const d = daysDiffFromToday(t.due_date);
+    const d = daysDiffFromToday(t.due_date, serverNowIso);
     return d !== null && d < 0;
   });
 
@@ -108,6 +110,13 @@ export function PersonProfileDrawer({
   };
 
   const handleRemoveMember = async () => {
+    if (
+      !window.confirm(
+        `Permanently remove ${member.full_name} and their account? This cannot be undone.`,
+      )
+    ) {
+      return;
+    }
     const res = await deleteMemberAction(member.id);
     if (!res.ok) {
       showToast(res.error, { variant: "error" });
@@ -126,7 +135,7 @@ export function PersonProfileDrawer({
     >
       <header className="flex items-start justify-between gap-4 pb-4 border-b border-light-outline-variant dark:border-dark-outline-variant">
         <div className="flex items-center gap-3.5 min-w-0">
-          <Avatar src={member.avatar_url} name={member.full_name} size="xl" />
+          <Avatar src={member.avatar_url} name={member.full_name} size="2xl" />
           <div className="min-w-0">
             <h2
               id="profile-drawer-name"

@@ -1,21 +1,22 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import type { Database } from "@/types/database";
+import { getSupabasePublishableKey } from "@/lib/supabase/env";
 
 const PUBLIC_PATHS = ["/login", "/reset-password", "/auth/callback", "/auth/signout"];
 
 export async function updateSession(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const publishableKey = getSupabasePublishableKey();
 
   // Allow rendering a helpful configuration screen if env vars are not set yet
-  if (!url || !anonKey) {
+  if (!url || !publishableKey) {
     return NextResponse.next({ request });
   }
 
   let supabaseResponse = NextResponse.next({ request });
 
-  const supabase = createServerClient<Database>(url, anonKey, {
+  const supabase = createServerClient<Database>(url, publishableKey, {
     cookies: {
       getAll() {
         return request.cookies.getAll();

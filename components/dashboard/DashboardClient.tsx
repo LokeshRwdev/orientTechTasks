@@ -56,6 +56,7 @@ interface DashboardClientProps {
   defaultCapacity: number;
   canCreateTask: boolean;
   canEditTasks: boolean;
+  serverNowIso: string;
 }
 
 const STATUS_BAR_STYLES: Array<{
@@ -84,9 +85,11 @@ export function DashboardClient({
   defaultCapacity,
   canCreateTask,
   canEditTasks,
+  serverNowIso,
 }: DashboardClientProps) {
   const router = useRouter();
   useRealtimeWorkspace(currentUser.id);
+  const serverNowMs = Date.parse(serverNowIso);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
@@ -118,7 +121,7 @@ export function DashboardClient({
       if (t.status === "done") {
         done++;
       } else {
-        const diff = daysDiffFromToday(t.due_date);
+        const diff = daysDiffFromToday(t.due_date, serverNowIso);
         if (diff !== null) {
           if (diff < 0) overdue++;
           else if (diff <= 7) dueThisWeek++;
@@ -138,7 +141,7 @@ export function DashboardClient({
       done,
       completionPct,
     };
-  }, [activeTasks]);
+  }, [activeTasks, serverNowIso]);
 
   const statusDistribution = useMemo(() => {
     return STATUS_BAR_STYLES.map((item) => {
@@ -243,9 +246,9 @@ export function DashboardClient({
       {/* 5 Summary KPI Cards */}
       <section
         aria-label="Task summary metrics"
-        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-stretch"
+        className="grid grid-cols-1 min-[380px]:grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4 items-stretch"
       >
-        <Card className="h-full p-5 flex flex-col justify-between gap-2">
+        <Card className="h-full p-4 sm:p-5 flex flex-col justify-between gap-2">
           <header className="flex items-center justify-between gap-2">
             <h2 className="font-body text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
               Total tasks
@@ -263,7 +266,7 @@ export function DashboardClient({
           </p>
         </Card>
 
-        <Card className="h-full p-5 flex flex-col justify-between gap-2">
+        <Card className="h-full p-4 sm:p-5 flex flex-col justify-between gap-2">
           <header className="flex items-center justify-between gap-2">
             <h2 className="font-body text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
               In progress
@@ -278,7 +281,7 @@ export function DashboardClient({
           </p>
         </Card>
 
-        <Card className="h-full p-5 flex flex-col justify-between gap-2">
+        <Card className="h-full p-4 sm:p-5 flex flex-col justify-between gap-2">
           <header className="flex items-center justify-between gap-2">
             <h2 className="font-body text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
               Due this week
@@ -296,7 +299,7 @@ export function DashboardClient({
           </p>
         </Card>
 
-        <Card className="h-full p-5 flex flex-col justify-between gap-2">
+        <Card className="h-full p-4 sm:p-5 flex flex-col justify-between gap-2">
           <header className="flex items-center justify-between gap-2">
             <h2 className="font-body text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
               Overdue
@@ -314,7 +317,7 @@ export function DashboardClient({
           </p>
         </Card>
 
-        <Card className="h-full p-5 flex flex-col justify-between gap-2">
+        <Card className="h-full p-4 sm:p-5 flex flex-col justify-between gap-2">
           <header className="flex items-center justify-between gap-2">
             <h2 className="font-body text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
               Completed
@@ -335,9 +338,9 @@ export function DashboardClient({
 
       {/* Middle Analytical Row: Tasks by Status + Team Workload Overview */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        <Card className="lg:col-span-5 p-6 flex flex-col justify-between gap-5">
+        <Card className="lg:col-span-5 p-4 sm:p-6 flex flex-col justify-between gap-5">
           <div className="flex items-start justify-between gap-2">
-            <div>
+            <div className="min-w-0">
               <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
                 Tasks by status
               </h2>
@@ -355,7 +358,7 @@ export function DashboardClient({
               >
                 {chartView === "bars" ? "Chart" : "List"}
               </button>
-              <span className="px-2.5 py-1 rounded-full bg-success-container text-on-success-container font-mono text-mono-sm tabular-nums">
+              <span className="px-2.5 py-1 rounded-full bg-success-container text-on-success-container font-mono text-mono-sm tabular-nums whitespace-nowrap">
                 {kpis.completionPct}% done
               </span>
             </div>
@@ -403,10 +406,10 @@ export function DashboardClient({
                     formatter={(val) => [`${val} tasks`, "Count"]}
                     contentStyle={{
                       borderRadius: "8px",
-                      border: "1px solid var(--cadences-outline-variant)",
+                      border: "1px solid var(--cadence-outline-variant)",
                       backgroundColor:
-                        "var(--cadences-surface-container-lowest)",
-                      color: "var(--cadences-on-surface)",
+                        "var(--cadence-surface-container-lowest)",
+                      color: "var(--cadence-on-surface)",
                       fontSize: "12px",
                     }}
                   />
@@ -422,9 +425,9 @@ export function DashboardClient({
         </Card>
 
         {/* Team Workload Overview */}
-        <Card className="lg:col-span-7 p-6 flex flex-col gap-4">
-          <div className="flex items-center justify-between gap-2">
-            <div>
+        <Card className="lg:col-span-7 p-4 sm:p-6 flex flex-col gap-4">
+          <div className="flex items-start sm:items-center justify-between gap-3">
+            <div className="min-w-0">
               <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
                 Team workload
               </h2>
@@ -496,9 +499,9 @@ export function DashboardClient({
 
       {/* Bottom Row: Upcoming & Overdue Deadlines + Recent Activity */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        <Card className="lg:col-span-7 p-6 flex flex-col gap-4">
-          <div className="flex items-center justify-between gap-2">
-            <div>
+        <Card className="lg:col-span-7 p-4 sm:p-6 flex flex-col gap-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
               <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
                 Upcoming &amp; overdue deadlines
               </h2>
@@ -508,7 +511,7 @@ export function DashboardClient({
             </div>
             <Link
               href="/tasks"
-              className="font-body text-label-lg text-light-primary dark:text-dark-primary hover:underline"
+              className="font-body text-label-lg text-light-primary dark:text-dark-primary hover:underline whitespace-nowrap shrink-0"
             >
               View all
             </Link>
@@ -521,7 +524,7 @@ export function DashboardClient({
               </p>
             ) : (
               upcomingDeadlines.map((t) => {
-                const meta = getDeadlineMeta(t.due_date, t.status);
+                const meta = getDeadlineMeta(t.due_date, t.status, serverNowIso);
                 return (
                   <button
                     key={t.id}
@@ -540,7 +543,7 @@ export function DashboardClient({
                       </div>
                       <div className="flex items-center gap-3 text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                         <span>
-                          {getRunningText(t.start_date, t.created_at)}
+                          {getRunningText(t.start_date, t.created_at, serverNowIso)}
                         </span>
                         <span>·</span>
                         <span>{t.project?.name ?? "General"}</span>
@@ -584,7 +587,7 @@ export function DashboardClient({
           </div>
         </Card>
 
-        <Card className="lg:col-span-5 p-6 flex flex-col gap-4">
+        <Card className="lg:col-span-5 p-4 sm:p-6 flex flex-col gap-4">
           <div>
             <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
               Recent activity
@@ -607,7 +610,7 @@ export function DashboardClient({
                 >
                   <Avatar
                     src={a.actor?.avatar_url}
-                    name={a.actor?.full_name ?? "cadences"}
+                    name={a.actor?.full_name ?? "OTgrip Tasks"}
                     size="sm"
                     className="mt-0.5"
                   />
@@ -623,7 +626,7 @@ export function DashboardClient({
                       {a.to_value ? ` (${a.to_value})` : ""}
                     </p>
                     <p className="font-body text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      {formatRelativeTime(a.created_at)}
+                      {formatRelativeTime(a.created_at, serverNowMs)}
                     </p>
                   </div>
                 </Link>
@@ -638,6 +641,7 @@ export function DashboardClient({
         users={users}
         currentUserId={currentUser.id}
         canEdit={canEditTasks}
+        serverNowIso={serverNowIso}
         onClose={() => setActiveTaskId(null)}
         onRefresh={() => router.refresh()}
       />

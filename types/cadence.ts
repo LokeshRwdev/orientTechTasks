@@ -110,6 +110,40 @@ export interface AttachmentRecord {
   signedUrl?: string;
 }
 
+export interface EventLogAttachmentRecord {
+  id: string;
+  event_log_id: string;
+  uploaded_by: string | null;
+  file_name: string;
+  file_path: string;
+  content_type: string | null;
+  size_bytes: number | null;
+  created_at: string;
+  signedUrl?: string;
+}
+
+export interface EventLogTaskRecord {
+  id: string;
+  task_key: string;
+  title: string;
+  status: TaskStatus;
+}
+
+export interface EventLogRecord {
+  id: string;
+  title: string;
+  event_date: string;
+  location: string | null;
+  experience: string | null;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  creator?: Pick<ProfileRecord, "id" | "full_name" | "avatar_url"> | null;
+  linkedTaskIds: string[];
+  linkedTasks: EventLogTaskRecord[];
+  attachments: EventLogAttachmentRecord[];
+}
+
 export interface TagRecord {
   id: string;
   name: string;

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { postgresUuidSchema } from "@/lib/validations/uuid";
 
 export const taskStatusEnum = z.enum([
   "todo",
@@ -18,15 +19,15 @@ export const createTaskSchema = z.object({
   start_date: z.string().optional().nullable(),
   due_date: z.string().optional().nullable(),
   estimated_hours: z.coerce.number().min(0).max(1000).default(4),
-  project_id: z.string().uuid().optional().nullable(),
-  responsibility_id: z.string().uuid().optional().nullable(),
-  reviewer_id: z.string().uuid().optional().nullable(),
-  assignee_ids: z.array(z.string().uuid()).default([]),
+  project_id: postgresUuidSchema.optional().nullable(),
+  responsibility_id: postgresUuidSchema.optional().nullable(),
+  reviewer_id: postgresUuidSchema.optional().nullable(),
+  assignee_ids: z.array(postgresUuidSchema).default([]),
   tags: z.array(z.string().trim().min(1).max(32)).default([]),
 });
 
 export const updateTaskSchema = z.object({
-  id: z.string().uuid(),
+  id: postgresUuidSchema,
   title: z.string().trim().min(2).max(180).optional(),
   description: z.string().trim().max(4000).nullable().optional(),
   priority: taskPriorityEnum.optional(),
@@ -35,29 +36,29 @@ export const updateTaskSchema = z.object({
   start_date: z.string().nullable().optional(),
   due_date: z.string().nullable().optional(),
   estimated_hours: z.coerce.number().min(0).max(1000).optional(),
-  project_id: z.string().uuid().nullable().optional(),
-  responsibility_id: z.string().uuid().nullable().optional(),
-  reviewer_id: z.string().uuid().nullable().optional(),
+  project_id: postgresUuidSchema.nullable().optional(),
+  responsibility_id: postgresUuidSchema.nullable().optional(),
+  reviewer_id: postgresUuidSchema.nullable().optional(),
   archived: z.boolean().optional(),
 });
 
 export const subtaskCreateSchema = z.object({
-  task_id: z.string().uuid(),
+  task_id: postgresUuidSchema,
   title: z.string().trim().min(1, "Subtask title is required").max(200),
 });
 
 export const subtaskToggleSchema = z.object({
-  id: z.string().uuid(),
-  task_id: z.string().uuid(),
+  id: postgresUuidSchema,
+  task_id: postgresUuidSchema,
   is_done: z.boolean(),
 });
 
 export const commentCreateSchema = z.object({
-  task_id: z.string().uuid(),
+  task_id: postgresUuidSchema,
   body: z.string().trim().min(1, "Comment cannot be empty").max(2000),
 });
 
 export const assigneesSchema = z.object({
-  task_id: z.string().uuid(),
-  user_id: z.string().uuid(),
+  task_id: postgresUuidSchema,
+  user_id: postgresUuidSchema,
 });
