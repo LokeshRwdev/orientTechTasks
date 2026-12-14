@@ -9,10 +9,11 @@ import {
 import { useToast } from "@/components/providers/ToastProvider";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Overlays";
+import { uploadEventAttachment } from "@/lib/storage-upload";
+import { getMaxDocumentUploadMb } from "@/lib/supabase/env";
 import type { EventLogRecord, EventLogTaskRecord } from "@/types/cadence";
 
 const MAX_FILES = 10;
-const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
 function localDateInputValue() {
   const today = new Date();
@@ -42,6 +43,7 @@ export function EventLogFormModal({
   onSaved,
 }: EventLogFormModalProps) {
   const { showToast } = useToast();
+  const maxFileSizeMb = getMaxDocumentUploadMb();
   const [title, setTitle] = useState("");
   const [eventDate, setEventDate] = useState(localDateInputValue());
   const [location, setLocation] = useState("");
@@ -71,8 +73,8 @@ export function EventLogFormModal({
     for (const file of picked) {
       if (file.size === 0) {
         showToast(`${file.name} is empty and was skipped.`, { variant: "error" });
-      } else if (file.size > MAX_FILE_SIZE) {
-        showToast(`${file.name} exceeds the 10 MB per-file limit.`, {
+      } else if (file.size > maxFileSizeMb * 1024 * 1024) {
+        showToast(`${file.name} exceeds the ${maxFileSizeMb} MB per-file limit.`, {
           variant: "error",
         });
       } else if (files.length + accepted.length >= MAX_FILES) {
@@ -126,17 +128,8 @@ export function EventLogFormModal({
       if (files.length > 0) {
         setUploadProgress({ done: 0, total: files.length });
         for (const [index, file] of files.entries()) {
-          const body = new FormData();
-          body.append("file", file);
           try {
-            const response = await fetch(
-              `/api/events/${eventLogId}/attachments`,
-              { method: "POST", body },
-            );
-            const responseBody = (await response.json()) as { error?: string };
-            if (!response.ok) {
-              throw new Error(responseBody.error || "Upload failed");
-            }
+            await uploadEventAttachment(eventLogId, file);
           } catch {
             failedFiles.push(file.name);
           } finally {
@@ -303,7 +296,7 @@ export function EventLogFormModal({
             <div>
               <p className="font-body text-label-md">Photos and documents</p>
               <p className="text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                Up to 10 files, 10 MB each
+                Up to {MAX_FILES} files, {maxFileSizeMb} MB each
               </p>
             </div>
             <label

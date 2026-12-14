@@ -10,6 +10,7 @@ import {
   isImageFile,
   validateAttachmentFile,
 } from "@/lib/storage";
+import { uploadTaskAttachment } from "@/lib/storage-upload";
 import { getMaxDocumentUploadMb } from "@/lib/supabase/env";
 import type { AttachmentRecord } from "@/types/cadence";
 
@@ -46,16 +47,7 @@ export function TaskAttachmentsList({
           showToast(validationError, { variant: "error" });
           continue;
         }
-        const formData = new FormData();
-        formData.append("file", file);
-        const res = await fetch(`/api/tasks/${taskId}/attachments`, {
-          method: "POST",
-          body: formData,
-        });
-        const json = (await res.json()) as { error?: string };
-        if (!res.ok) {
-          throw new Error(json.error || `Failed to upload ${file.name}`);
-        }
+        await uploadTaskAttachment(taskId, file);
         uploaded += 1;
       }
       if (uploaded > 0) {

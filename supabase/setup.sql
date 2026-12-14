@@ -1337,10 +1337,10 @@ CREATE POLICY event_log_attachments_delete_owner_or_manager ON public.event_log_
   USING (public.can_manage_event_log(event_log_id));
 
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-VALUES ('event-attachments', 'event-attachments', false, 10485760, NULL)
+VALUES ('event-attachments', 'event-attachments', false, 52428800, NULL)
 ON CONFLICT (id) DO UPDATE SET
   public = false,
-  file_size_limit = 10485760,
+  file_size_limit = 52428800,
   allowed_mime_types = NULL;
 
 DROP POLICY IF EXISTS event_attachments_bucket_read ON storage.objects;
@@ -1844,3 +1844,9 @@ REVOKE ALL ON FUNCTION public.move_task_group_status(uuid, public.task_status) F
 GRANT EXECUTE ON FUNCTION public.move_task_group_status(uuid, public.task_status) TO authenticated;
 
 NOTIFY pgrst, 'reload schema';
+
+-- 50 MB attachment size migration (kept aligned with migrations/0008_attachment_size_limit_50mb.sql).
+-- Allow task and event attachments up to 50 MiB per file.
+UPDATE storage.buckets
+SET file_size_limit = 52428800
+WHERE id IN ('task-attachments', 'event-attachments');
