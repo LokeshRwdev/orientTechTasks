@@ -33,5 +33,5 @@ export function getMaxImageUploadMb(): number {
 
 export function getMaxDocumentUploadMb(): number {
   const parsed = Number(process.env.NEXT_PUBLIC_MAX_DOCUMENT_UPLOAD_MB);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 10;
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 50;
 }

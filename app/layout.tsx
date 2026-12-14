@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import {
   Afacad_Flux,
   Instrument_Sans,
@@ -34,6 +34,23 @@ export const metadata: Metadata = {
   },
   description:
     "Company task, role, and responsibility management platform built with Next.js and Supabase.",
+  applicationName: "OTgrip Tasks",
+  appleWebApp: {
+    capable: true,
+    title: "OTgrip Tasks",
+    statusBarStyle: "default",
+  },
+  icons: {
+    icon: [
+      { url: "/pwa/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/pwa/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/pwa/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#A33E00",
 };
 
 export default function RootLayout({

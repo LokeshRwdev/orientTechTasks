@@ -10,6 +10,7 @@ import {
   isImageFile,
   validateAttachmentFile,
 } from "@/lib/storage";
+import { uploadEventAttachment } from "@/lib/storage-upload";
 import { getMaxDocumentUploadMb } from "@/lib/supabase/env";
 import type { EventLogAttachmentRecord } from "@/types/cadence";
 
@@ -43,15 +44,8 @@ export function EventLogAttachments({
           failed.push(`${file.name}: ${validationError}`);
           continue;
         }
-        const body = new FormData();
-        body.append("file", file);
         try {
-          const response = await fetch(`/api/events/${eventLogId}/attachments`, {
-            method: "POST",
-            body,
-          });
-          const result = (await response.json()) as { error?: string };
-          if (!response.ok) throw new Error(result.error || "Upload failed");
+          await uploadEventAttachment(eventLogId, file);
           uploaded += 1;
         } catch (error) {
           failed.push(

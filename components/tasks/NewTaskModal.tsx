@@ -16,6 +16,7 @@ import {
   validateAttachmentFile,
 } from "@/lib/storage";
 import { getMaxDocumentUploadMb } from "@/lib/supabase/env";
+import { uploadTaskAttachment } from "@/lib/storage-upload";
 import type {
   ProfileRecord,
   ProjectRecord,
@@ -396,19 +397,8 @@ export function NewTaskModal({
       if (attachments.length > 0) {
         setUploadProgress({ completed: 0, total: attachments.length });
         for (const [index, file] of attachments.entries()) {
-          const body = new FormData();
-          body.append("file", file);
           try {
-            const response = await fetch(
-              `/api/tasks/${res.data.id}/attachments`,
-              { method: "POST", body },
-            );
-            const result = (await response.json()) as {
-              error?: string;
-            };
-            if (!response.ok) {
-              throw new Error(result.error || "Upload failed");
-            }
+            await uploadTaskAttachment(res.data.id, file);
           } catch {
             failedUploads.push(file.name);
           } finally {

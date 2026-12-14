@@ -55,7 +55,7 @@ export function PersonProfileDrawer({
   if (!member) return null;
 
   const memberTasks = tasks.filter(
-    (t) => !t.archived && t.assignees.some((a) => a.id === member.id),
+    (t) => !t.archived && !t.is_group && t.assignees.some((a) => a.id === member.id),
   );
   const activeTasks = memberTasks.filter((t) => t.status !== "done");
   const completedTasks = memberTasks.filter((t) => t.status === "done");

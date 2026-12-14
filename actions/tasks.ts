@@ -7,8 +7,11 @@ import {
   assigneesSchema,
   commentCreateSchema,
   createTaskSchema,
+  createTaskGroupSchema,
   subtaskCreateSchema,
   subtaskToggleSchema,
+  taskGroupMemberSchema,
+  taskGroupStatusSchema,
   updateTaskSchema,
 } from "@/lib/validations/task";
 
@@ -104,10 +107,42 @@ export async function updateTaskAction(input: unknown): Promise<ActionResult> {
   const { id, ...fields } = parsed.data;
   const supabase = await createClient();
 
-  const { error } = await supabase
-    .from("tasks")
-    .update(fields)
-    .eq("id", id);
+  if (fields.archived === true || [
+    "status",
+    "priority",
+    "progress",
+    "start_date",
+    "due_date",
+    "estimated_hours",
+  ].some((field) => field in fields)) {
+    const { data: taskKind, error: taskKindError } = await supabase
+      .from("tasks")
+      .select("is_group")
+      .eq("id", id)
+      .maybeSingle();
+    if (taskKindError) return { ok: false, error: taskKindError.message };
+    if (
+      taskKind?.is_group &&
+      ["status", "priority", "progress", "start_date", "due_date", "estimated_hours"].some(
+        (field) => field in fields,
+      )
+    ) {
+      return { ok: false, error: "Supertask status and progress are calculated from its member tasks." };
+    }
+    if (taskKind?.is_group) {
+      if (fields.archived === true) {
+        const { error: archiveError } = await supabase.rpc("archive_task_group", {
+          target_group_id: id,
+        });
+        if (archiveError) return { ok: false, error: archiveError.message };
+        delete fields.archived;
+      }
+    }
+  }
+
+  const { error } = Object.keys(fields).length
+    ? await supabase.from("tasks").update(fields).eq("id", id)
+    : { error: null };
 
   if (error) {
     return { ok: false, error: error.message };
@@ -115,6 +150,109 @@ export async function updateTaskAction(input: unknown): Promise<ActionResult> {
 
   revalidateTaskPaths(id);
   return { ok: true, data: undefined };
+}
+
+export async function createTaskGroupAction(
+  input: unknown,
+): Promise<ActionResult<{ id: string }>> {
+  const ctx = await requireAuth();
+  if (!canCreateOrAssignTasks(ctx)) {
+    return { ok: false, error: "You do not have permission to create a supertask." };
+  }
+
+  const parsed = createTaskGroupSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid supertask details." };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("create_task_group", {
+    group_title: parsed.data.title,
+    group_description: parsed.data.description ?? null,
+    member_task_ids: parsed.data.task_ids,
+  });
+  if (error || !data) {
+    return { ok: false, error: error?.message ?? "Could not create the supertask." };
+  }
+
+  revalidateTaskPaths(data);
+  return { ok: true, data: { id: data } };
+}
+
+export async function addTaskGroupMemberAction(
+  input: unknown,
+): Promise<ActionResult> {
+  const ctx = await requireAuth();
+  if (!canCreateOrAssignTasks(ctx)) {
+    return { ok: false, error: "You do not have permission to update a supertask." };
+  }
+
+  const parsed = taskGroupMemberSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Invalid task group request." };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("add_task_group_member", {
+    target_group_id: parsed.data.group_id,
+    member_task_id: parsed.data.task_id,
+  });
+  if (error) return { ok: false, error: error.message };
+
+  revalidateTaskPaths(parsed.data.group_id);
+  revalidateTaskPaths(parsed.data.task_id);
+  return { ok: true, data: undefined };
+}
+
+export async function removeTaskGroupMemberAction(
+  input: unknown,
+): Promise<ActionResult<{ groupDissolved: boolean }>> {
+  const ctx = await requireAuth();
+  if (!canCreateOrAssignTasks(ctx)) {
+    return { ok: false, error: "You do not have permission to update a supertask." };
+  }
+
+  const parsed = taskGroupMemberSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Invalid task group request." };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("remove_task_group_member", {
+    target_group_id: parsed.data.group_id,
+    member_task_id: parsed.data.task_id,
+  });
+  if (error) return { ok: false, error: error.message };
+
+  revalidateTaskPaths(parsed.data.group_id);
+  revalidateTaskPaths(parsed.data.task_id);
+  return { ok: true, data: { groupDissolved: data } };
+}
+
+export async function moveTaskGroupStatusAction(
+  input: unknown,
+): Promise<ActionResult<{ movedCount: number }>> {
+  const ctx = await requireAuth();
+  if (!canCreateOrAssignTasks(ctx)) {
+    return { ok: false, error: "You do not have permission to move a supertask." };
+  }
+
+  const parsed = taskGroupStatusSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Invalid supertask status request." };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("move_task_group_status", {
+    target_group_id: parsed.data.group_id,
+    next_status: parsed.data.status,
+  });
+  if (error) {
+    if (error.message.includes("move_task_group_status") && error.message.includes("schema cache")) {
+      return {
+        ok: false,
+        error: "The database is missing the supertask status update. Apply supabase/migrations/0007_move_task_groups.sql, then retry.",
+      };
+    }
+    return { ok: false, error: error.message };
+  }
+
+  revalidateTaskPaths(parsed.data.group_id);
+  return { ok: true, data: { movedCount: data ?? 0 } };
 }
 
 export async function duplicateTaskAction(taskId: string): Promise<ActionResult<{ id: string; task_key: string }>> {

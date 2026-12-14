@@ -6,9 +6,11 @@ import {
   Archive,
   Copy,
   ExternalLink,
+  Layers,
   Pause,
   Play,
   Trash2,
+  Unlink,
   X,
 } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
@@ -21,6 +23,7 @@ import {
   addSubtaskAction,
   deleteTaskAction,
   duplicateTaskAction,
+  removeTaskGroupMemberAction,
   toggleAssigneeAction,
   toggleSubtaskAction,
   toggleTimerAction,
@@ -214,6 +217,12 @@ export function TaskDetailDrawer({
             <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
               {task.task_key}
             </span>
+            {task.is_group && (
+              <Badge className="bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container">
+                <Layers className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />
+                Supertask
+              </Badge>
+            )}
             <Badge className={getPriorityBadgeClass(task.priority)}>
               {PRIORITY_LABELS[task.priority]}
             </Badge>
@@ -229,13 +238,15 @@ export function TaskDetailDrawer({
           </h2>
         </div>
         <div className="flex items-center gap-1 shrink-0">
-          <Link
-            href={`/tasks/${task.id}`}
-            title="Open full task page"
-            className="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container"
-          >
-            <ExternalLink className="w-4 h-4" aria-hidden="true" />
-          </Link>
+          {!task.is_group && (
+            <Link
+              href={`/tasks/${task.id}`}
+              title="Open full task page"
+              className="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container"
+            >
+              <ExternalLink className="w-4 h-4" aria-hidden="true" />
+            </Link>
+          )}
           <button
             type="button"
             onClick={onClose}
@@ -251,6 +262,16 @@ export function TaskDetailDrawer({
         {task.description || "No description provided."}
       </p>
 
+      {task.parentGroup && (
+        <Link
+          href={`/tasks/${task.parentGroup.id}`}
+          className="inline-flex w-fit items-center gap-2 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container px-3 py-1.5 text-label-md hover:border-light-primary dark:hover:border-dark-primary"
+        >
+          <Layers className="h-4 w-4 text-light-primary dark:text-dark-primary" aria-hidden="true" />
+          <span>Part of <strong>{task.parentGroup.title}</strong></span>
+        </Link>
+      )}
+
       <div className="grid grid-cols-2 gap-4 p-4 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant">
         <div className="flex flex-col gap-1">
           <label
@@ -262,7 +283,7 @@ export function TaskDetailDrawer({
           <select
             id="drawer-status-select"
             value={task.status}
-            disabled={!canEdit}
+            disabled={!canEdit || task.is_group}
             onChange={(e) =>
               handleFieldUpdate("status", e.target.value as TaskStatus)
             }
@@ -286,7 +307,7 @@ export function TaskDetailDrawer({
           <select
             id="drawer-priority-select"
             value={task.priority}
-            disabled={!canEdit}
+            disabled={!canEdit || task.is_group}
             onChange={(e) =>
               handleFieldUpdate("priority", e.target.value as TaskPriority)
             }
@@ -325,9 +346,9 @@ export function TaskDetailDrawer({
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
           <span className="font-body text-label-lg">
-            Assignees ({task.assignees.length})
+            {task.is_group ? "Contributors" : "Assignees"} ({task.assignees.length})
           </span>
-          {canEdit && (
+          {canEdit && !task.is_group && (
             <select
               aria-label="Assign or unassign member"
               value=""
@@ -366,6 +387,78 @@ export function TaskDetailDrawer({
         </div>
       </div>
 
+      {task.is_group && (
+        <section className="flex flex-col gap-3 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container p-3.5">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h3 className="font-body text-label-lg font-semibold">
+                Member tasks ({task.groupMembers.length})
+              </h3>
+              <p className="mt-0.5 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Progress and status are summarized from these tasks.
+              </p>
+            </div>
+            <span className="shrink-0 rounded-full bg-light-secondary-container dark:bg-dark-secondary-container px-2.5 py-1 font-mono text-label-md text-light-on-secondary-container dark:text-dark-on-secondary-container">
+              {task.groupMembers.filter((member) => member.status === "done").length}/{task.groupMembers.length} done
+            </span>
+          </div>
+          <div className="flex flex-col gap-2">
+            {task.groupMembers.map((member) => (
+              <div
+                key={member.id}
+                className="flex min-w-0 items-center gap-3 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low px-3 py-2.5"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="shrink-0 font-mono text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      {member.task_key}
+                    </span>
+                    <Link
+                      href={`/tasks/${member.id}`}
+                      className="min-w-0 truncate font-body text-body-sm font-medium text-light-primary dark:text-dark-primary hover:underline"
+                    >
+                      {member.title}
+                    </Link>
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    <span>{STATUS_LABELS[member.status]}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{member.progress}% complete</span>
+                    {member.due_date && <><span aria-hidden="true">·</span><span>Due {member.due_date}</span></>}
+                  </div>
+                </div>
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const result = await removeTaskGroupMemberAction({
+                        group_id: task.id,
+                        task_id: member.id,
+                      });
+                      if (!result.ok) {
+                        showToast(result.error, { variant: "error" });
+                        return;
+                      }
+                      showToast(
+                        result.data.groupDissolved
+                          ? "The remaining task was ungrouped"
+                          : `${member.task_key} removed from supertask`,
+                      );
+                      onRefresh();
+                    }}
+                    aria-label={`Remove ${member.task_key} from supertask`}
+                    title="Remove from supertask"
+                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high hover:text-danger dark:hover:bg-dark-surface-container-high"
+                  >
+                    <Unlink className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* Progress & Timer */}
       <div className="flex flex-col gap-3">
         <div className="flex items-center justify-between">
@@ -385,7 +478,7 @@ export function TaskDetailDrawer({
             Time logged: {liveLoggedHours.toFixed(1)}h / {task.estimated_hours}h
             est.
           </span>
-          {canEdit && (
+          {canEdit && !task.is_group && (
             <button
               type="button"
               onClick={handleToggleTimer}
@@ -407,8 +500,8 @@ export function TaskDetailDrawer({
         </div>
       </div>
 
-      {/* Subtasks */}
-      <div className="flex flex-col gap-2">
+      {/* Checklist subtasks are separate from grouped task records. */}
+      {!task.is_group && <div className="flex flex-col gap-2">
         <h3 className="font-body text-label-lg">
           Subtasks ({doneSubtasks}/{task.subtasks.length})
         </h3>
@@ -455,7 +548,7 @@ export function TaskDetailDrawer({
             </Button>
           </form>
         )}
-      </div>
+      </div>}
 
       {/* Attachments */}
       <div className="pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant">
@@ -535,10 +628,12 @@ export function TaskDetailDrawer({
       {canEdit && (
         <footer className="mt-auto pt-4 border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Button variant="secondary" size="sm" onClick={handleDuplicate}>
-              <Copy className="w-4 h-4" aria-hidden="true" />
-              <span>Duplicate</span>
-            </Button>
+            {!task.is_group && (
+              <Button variant="secondary" size="sm" onClick={handleDuplicate}>
+                <Copy className="w-4 h-4" aria-hidden="true" />
+                <span>Duplicate</span>
+              </Button>
+            )}
             <Button variant="secondary" size="sm" onClick={handleArchive}>
               <Archive className="w-4 h-4" aria-hidden="true" />
               <span>Archive</span>

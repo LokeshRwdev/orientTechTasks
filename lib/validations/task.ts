@@ -42,6 +42,22 @@ export const updateTaskSchema = z.object({
   archived: z.boolean().optional(),
 });
 
+export const createTaskGroupSchema = z.object({
+  title: z.string().trim().min(2, "Supertask title must be at least 2 characters").max(180),
+  description: z.string().trim().max(4000).optional().nullable(),
+  task_ids: z.array(postgresUuidSchema).min(2, "Choose at least two tasks to group").max(50),
+});
+
+export const taskGroupMemberSchema = z.object({
+  group_id: postgresUuidSchema,
+  task_id: postgresUuidSchema,
+});
+
+export const taskGroupStatusSchema = z.object({
+  group_id: postgresUuidSchema,
+  status: taskStatusEnum,
+});
+
 export const subtaskCreateSchema = z.object({
   task_id: postgresUuidSchema,
   title: z.string().trim().min(1, "Subtask title is required").max(200),
