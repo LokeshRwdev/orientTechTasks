@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { getAttachmentsBucket } from "@/lib/supabase/env";
 import { calculateLoggedHours } from "@/lib/utils";
+import { cache } from "react";
 import type {
   ActivityLogRecord,
   AttachmentRecord,
@@ -280,7 +281,17 @@ const TASK_SELECT = `
   task_attachments(id, task_id, user_id, file_name, file_path, content_type, size_bytes, created_at)
 `;
 
-export async function getProfiles(): Promise<ProfileRecord[]> {
+// Used on people pages where task history is only needed for assignment and
+// workload summaries. Avoid pulling comments, logs, time entries, files, and
+// their signed URLs for every task in the workspace.
+const TASK_SUMMARY_SELECT = `
+  id, task_key, is_group, parent_task_id, title, description, priority, status,
+  progress, start_date, due_date, completed_at, estimated_hours, project_id,
+  responsibility_id, created_by, reviewer_id, archived, created_at, updated_at,
+  task_assignees(user_id)
+`;
+
+export const getProfiles = cache(async (): Promise<ProfileRecord[]> => {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("profiles")
@@ -294,7 +305,7 @@ export async function getProfiles(): Promise<ProfileRecord[]> {
 
   if (error || !data) return [];
   return data.map(mapProfileRow);
-}
+});
 
 export async function getProjects(): Promise<ProjectRecord[]> {
   const supabase = await createClient();
@@ -389,6 +400,42 @@ export async function getTasks(includeArchived = false): Promise<TaskRecord[]> {
   return tasks;
 }
 
+export async function getTaskSummaries(includeArchived = false): Promise<TaskRecord[]> {
+  const supabase = await createClient();
+  const profiles = await getProfiles();
+  const profilesMap = new Map(profiles.map((profile) => [profile.id, profile]));
+
+  let query = supabase
+    .from("tasks")
+    .select(TASK_SUMMARY_SELECT)
+    .order("created_at", { ascending: false });
+
+  if (!includeArchived) query = query.eq("archived", false);
+
+  const { data, error } = await query;
+  if (error || !data) return [];
+
+  return hydrateTaskGroups(data.map((row) => mapTaskRow(row, profilesMap)));
+}
+
+export interface TaskNavigationItem {
+  id: string;
+  task_key: string;
+  title: string;
+}
+
+export async function getTaskNavigationItems(): Promise<TaskNavigationItem[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("tasks")
+    .select("id, task_key, title")
+    .eq("archived", false)
+    .order("created_at", { ascending: false });
+
+  if (error || !data) return [];
+  return data;
+}
+
 export async function getTaskById(taskId: string): Promise<TaskRecord | null> {
   const supabase = await createClient();
   const profiles = await getProfiles();
@@ -433,15 +480,18 @@ export async function getTaskById(taskId: string): Promise<TaskRecord | null> {
   // Generate short-lived signed URLs for task attachments
   if (task.attachments.length > 0) {
     const bucket = getAttachmentsBucket();
-    const withUrls = await Promise.all(
-      task.attachments.map(async (att) => {
-        const { data: signed } = await supabase.storage
-          .from(bucket)
-          .createSignedUrl(att.file_path, 3600);
-        return { ...att, signedUrl: signed?.signedUrl };
-      }),
+    const { data: signedRows } = await supabase.storage
+      .from(bucket)
+      .createSignedUrls(task.attachments.map((attachment) => attachment.file_path), 3600);
+    const signedUrlByPath = new Map(
+      (signedRows ?? [])
+        .filter((item) => item.path && item.signedUrl)
+        .map((item) => [item.path!, item.signedUrl!]),
     );
-    task.attachments = withUrls;
+    task.attachments = task.attachments.map((attachment) => ({
+      ...attachment,
+      signedUrl: signedUrlByPath.get(attachment.file_path),
+    }));
   }
 
   return task;

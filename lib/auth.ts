@@ -1,6 +1,7 @@
 import { io } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import type { AppRole } from "@/types/database";
 import type { PermissionKey, ProfileRecord } from "@/types/cadence";
@@ -14,7 +15,7 @@ export interface AuthContext {
   permissions: PermissionKey[];
 }
 
-export async function getAuthContext(): Promise<AuthContext | null> {
+export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
   await io();
   await cookies();
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !getSupabasePublishableKey()) {
@@ -22,11 +23,12 @@ export async function getAuthContext(): Promise<AuthContext | null> {
   }
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // The proxy refreshes the session. Verify the refreshed access token locally
+  // here instead of making another Auth server request for the same identity.
+  const { data, error: claimsError } = await supabase.auth.getClaims();
+  const claims = data?.claims;
 
-  if (!user) return null;
+  if (claimsError || typeof claims?.sub !== "string") return null;
 
   const { data: profileRow, error } = await supabase
     .from("profiles")
@@ -46,7 +48,7 @@ export async function getAuthContext(): Promise<AuthContext | null> {
       role:roles(id, name, slug, permissions)
     `,
     )
-    .eq("id", user.id)
+    .eq("id", claims.sub)
     .single();
 
   if (error || !profileRow) {
@@ -82,13 +84,13 @@ export async function getAuthContext(): Promise<AuthContext | null> {
   };
 
   return {
-    userId: user.id,
-    email: user.email ?? profile.email,
+    userId: claims.sub,
+    email: typeof claims.email === "string" ? claims.email : profile.email,
     profile,
     roleSlug,
     permissions,
   };
-}
+});
 
 export async function requireAuth(): Promise<AuthContext> {
   const ctx = await getAuthContext();

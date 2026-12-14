@@ -6,7 +6,7 @@ import {
   getEventLogsForTask,
   getProfiles,
   getTaskById,
-  getTasks,
+  getTaskNavigationItems,
 } from "@/lib/queries";
 import { TaskDetailPageClient } from "@/components/tasks/TaskDetailPageClient";
 import { DashboardSkeleton } from "@/components/ui/Feedback";
@@ -20,7 +20,7 @@ async function TaskDetailContent({
   const ctx = await requireAuth();
   const [task, allTasks, users, notifications, linkedEvents] = await Promise.all([
     getTaskById(id),
-    getTasks(false),
+    getTaskNavigationItems(),
     getProfiles(),
     getNotifications(ctx.userId),
     getEventLogsForTask(id),
@@ -33,7 +33,7 @@ async function TaskDetailContent({
     <TaskDetailPageClient
       currentUser={ctx.profile}
       task={task}
-      allTasks={allTasks.map((t) => ({ id: t.id, task_key: t.task_key, title: t.title }))}
+      allTasks={allTasks}
       users={users}
       notifications={notifications}
       linkedEvents={linkedEvents}

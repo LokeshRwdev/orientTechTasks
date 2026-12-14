@@ -7,6 +7,7 @@ import {
 import { ThemeProvider } from "@/components/providers/ThemeProvider";
 import { QueryProvider } from "@/components/providers/QueryProvider";
 import { ToastProvider } from "@/components/providers/ToastProvider";
+import { GlobalProgressBar } from "@/components/providers/GlobalProgressBar";
 import "./globals.css";
 
 const afacadFlux = Afacad_Flux({
@@ -67,7 +68,10 @@ export default function RootLayout({
       <body className="min-h-full bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased">
         <ThemeProvider>
           <QueryProvider>
-            <ToastProvider>{children}</ToastProvider>
+            <ToastProvider>
+              {children}
+              <GlobalProgressBar />
+            </ToastProvider>
           </QueryProvider>
         </ThemeProvider>
       </body>
