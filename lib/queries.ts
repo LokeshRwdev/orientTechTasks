@@ -19,6 +19,7 @@ import type {
   TaskRecord,
   TimeEntryRecord,
   WorkspaceSettingsRecord,
+  WorkNoteRecord,
 } from "@/types/cadence";
 import type { AppRole, TaskPriority } from "@/types/database";
 import type { Database } from "@/types/database";
@@ -626,6 +627,37 @@ export async function getLinkableTasks(): Promise<EventLogTaskRecord[]> {
     .eq("archived", false)
     .order("created_at", { ascending: false });
   return error || !data ? [] : data;
+}
+
+export async function getUnfinishedNoteTasks(): Promise<EventLogTaskRecord[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("tasks")
+    .select("id, task_key, title, status")
+    .eq("archived", false)
+    .neq("status", "done")
+    .order("created_at", { ascending: false });
+  return error || !data ? [] : data;
+}
+
+export async function getWorkNotes(): Promise<WorkNoteRecord[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("work_notes")
+    .select("id, owner_id, title, content, task_id, created_at, updated_at")
+    .order("updated_at", { ascending: false });
+  if (error || !data) return [];
+
+  const taskIds = [...new Set(data.flatMap((note) => note.task_id ? [note.task_id] : []))];
+  const { data: taskRows } = taskIds.length
+    ? await supabase.from("tasks").select("id, task_key, title, status").in("id", taskIds)
+    : { data: [] };
+  const tasksById = new Map((taskRows ?? []).map((task) => [task.id, task]));
+
+  return data.map((note) => ({
+    ...note,
+    task: note.task_id ? tasksById.get(note.task_id) ?? null : null,
+  }));
 }
 
 function rowOrData<T>(val: T): T {

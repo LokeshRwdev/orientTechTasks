@@ -1,10 +1,10 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { FileText, Image as ImageIcon, Mic, MicOff, Paperclip, X } from "lucide-react";
+import { FileText, Image as ImageIcon, Paperclip, X } from "lucide-react";
 import { Modal } from "@/components/ui/Overlays";
 import { Button } from "@/components/ui/Button";
 import { createTaskAction } from "@/actions/tasks";
@@ -17,6 +17,7 @@ import {
 } from "@/lib/storage";
 import { getMaxDocumentUploadMb } from "@/lib/supabase/env";
 import { uploadTaskAttachment } from "@/lib/storage-upload";
+import { SpeechDictationButton, useSpeechDictation } from "@/components/ui/SpeechDictation";
 import type {
   ProfileRecord,
   ProjectRecord,
@@ -56,80 +57,6 @@ function getDefaultDueDate() {
   return new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
 }
 
-type DictationField = "title" | "description";
-
-interface SpeechRecognitionResultLike {
-  isFinal: boolean;
-  0: { transcript: string };
-}
-
-interface SpeechRecognitionEventLike extends Event {
-  results: ArrayLike<SpeechRecognitionResultLike>;
-}
-
-interface SpeechRecognitionLike {
-  lang: string;
-  continuous: boolean;
-  interimResults: boolean;
-  processLocally?: boolean;
-  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
-  onerror: ((event: Event & { error: string }) => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-  abort: () => void;
-}
-
-type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
-type LanguagePackStatus =
-  | "available"
-  | "downloadable"
-  | "downloading"
-  | "unavailable";
-
-interface SpeechRecognitionConstructorWithPacks
-  extends SpeechRecognitionConstructor {
-  available?: (options: {
-    langs: string[];
-    processLocally: true;
-  }) => Promise<LanguagePackStatus>;
-  install?: (options: {
-    langs: string[];
-    processLocally: true;
-  }) => Promise<boolean>;
-}
-
-function DictationButton({
-  active,
-  onClick,
-  fieldLabel,
-}: {
-  active: boolean;
-  onClick: () => void;
-  fieldLabel: string;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={`${active ? "Stop" : "Start"} speech dictation for ${fieldLabel}`}
-      aria-pressed={active}
-      title={active ? "Stop dictation" : "Dictate with speech recognition"}
-      className={`inline-flex h-9 w-9 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary ${
-        active
-          ? "bg-danger-container text-danger"
-          : "text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
-      }`}
-    >
-      {active ? (
-        <MicOff className="h-4 w-4" aria-hidden="true" />
-      ) : (
-        <Mic className="h-4 w-4" aria-hidden="true" />
-      )}
-    </button>
-  );
-}
-
 export function NewTaskModal({
   open,
   onClose,
@@ -141,18 +68,17 @@ export function NewTaskModal({
 }: NewTaskModalProps) {
   const linkableTasks = existingTasks.filter((task) => !task.archived);
   const { showToast } = useToast();
-  const [dictatingField, setDictatingField] = useState<DictationField | null>(
-    null,
-  );
-  const [dictationStatus, setDictationStatus] = useState<string | null>(null);
+  const {
+    activeField: dictatingField,
+    status: dictationStatus,
+    toggle: toggleDictation,
+    stop: stopDictation,
+  } = useSpeechDictation();
   const [attachments, setAttachments] = useState<File[]>([]);
   const [uploadProgress, setUploadProgress] = useState<{
     completed: number;
     total: number;
   } | null>(null);
-  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
-  const dictationBaseRef = useRef("");
-  const dictationAttemptRef = useRef(0);
 
   const form = useForm<FormValues>({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -189,185 +115,8 @@ export function NewTaskModal({
 
   useEffect(() => {
     if (open) return;
-    dictationAttemptRef.current += 1;
-    recognitionRef.current?.abort();
-    recognitionRef.current = null;
-  }, [open]);
-
-  useEffect(
-    () => () => {
-      recognitionRef.current?.abort();
-    },
-    [],
-  );
-
-  const stopDictation = () => {
-    dictationAttemptRef.current += 1;
-    recognitionRef.current?.stop();
-    recognitionRef.current = null;
-    setDictatingField(null);
-    setDictationStatus(null);
-  };
-
-  const toggleDictation = async (field: DictationField) => {
-    if (dictatingField === field) {
-      stopDictation();
-      return;
-    }
-    if (recognitionRef.current) stopDictation();
-
-    const speechWindow = window as Window & {
-      SpeechRecognition?: SpeechRecognitionConstructor;
-      webkitSpeechRecognition?: SpeechRecognitionConstructor;
-    };
-    const Recognition = (speechWindow.SpeechRecognition ??
-      speechWindow.webkitSpeechRecognition) as
-      | SpeechRecognitionConstructorWithPacks
-      | undefined;
-    if (!Recognition) {
-      showToast("On-device speech recognition is not supported by this browser.", {
-        variant: "error",
-      });
-      return;
-    }
-
-    const requestId = ++dictationAttemptRef.current;
-    setDictatingField(field);
-    setDictationStatus("Preparing speech recognition…");
-
-    let locale = navigator.language || "en-US";
-    let canRunLocally = false;
-    try {
-      if (Recognition.available) {
-        const locales = [locale];
-        if (locale.toLowerCase().startsWith("en-")) {
-          locales.push("en-US", "en-GB");
-        }
-
-        let selectedLocale: string | null = null;
-        for (const candidate of [...new Set(locales)]) {
-          let availability: LanguagePackStatus;
-          try {
-            availability = await Recognition.available({
-              langs: [candidate],
-              processLocally: true,
-            });
-          } catch {
-            // A failed local capability check should not block the browser's
-            // regular speech recognition service.
-            break;
-          }
-          if (availability === "available") {
-            selectedLocale = candidate;
-            canRunLocally = true;
-            break;
-          }
-          if (
-            (availability === "downloadable" ||
-              availability === "downloading") &&
-            Recognition.install
-          ) {
-            setDictationStatus(
-              `Preparing the ${candidate} language pack on this device…`,
-            );
-            try {
-              const installed = await Recognition.install({
-                langs: [candidate],
-                processLocally: true,
-              });
-              if (installed) {
-                selectedLocale = candidate;
-                canRunLocally = true;
-                break;
-              }
-            } catch {
-              // Keep going; the browser may still provide its regular
-              // speech recognition service without a local language pack.
-            }
-          }
-          if (requestId !== dictationAttemptRef.current) return;
-        }
-
-        if (selectedLocale) {
-          locale = selectedLocale;
-        } else {
-          setDictationStatus(
-            "No local language pack found. Using your browser’s speech service; audio may be processed online…",
-          );
-        }
-      }
-
-      if (requestId !== dictationAttemptRef.current) return;
-      const recognition = new Recognition();
-
-      recognition.lang = locale;
-      recognition.continuous = true;
-      recognition.interimResults = true;
-      if (canRunLocally && "processLocally" in recognition) {
-        recognition.processLocally = true;
-      }
-      dictationBaseRef.current = (form.getValues(field) ?? "").trimEnd();
-      recognition.onresult = (event) => {
-        if (recognitionRef.current !== recognition) return;
-        const transcript = Array.from(event.results)
-          .map((result) => result[0]?.transcript ?? "")
-          .join("")
-          .trim();
-        const base = dictationBaseRef.current;
-        form.setValue(field, [base, transcript].filter(Boolean).join(" "), {
-          shouldDirty: true,
-          shouldValidate: true,
-        });
-      };
-      recognition.onerror = (event) => {
-        if (
-          recognitionRef.current !== recognition ||
-          event.error === "aborted"
-        ) {
-          return;
-        }
-        const messages: Record<string, string> = {
-          "not-allowed": "Allow microphone access in your browser to dictate.",
-          "service-not-allowed":
-            "The browser speech recognition service is unavailable right now. Check your connection and try again.",
-          "language-not-supported": `Speech recognition does not support ${recognition.lang} in this browser.`,
-          "no-speech": "No speech was detected. Try again when you are ready.",
-        };
-        showToast(
-          messages[event.error] ?? "Could not start speech dictation.",
-          { variant: "error" },
-        );
-        recognitionRef.current = null;
-        setDictatingField(null);
-        setDictationStatus(null);
-      };
-      recognition.onend = () => {
-        if (recognitionRef.current === recognition) {
-          recognitionRef.current = null;
-          setDictatingField(null);
-          setDictationStatus(null);
-        }
-      };
-
-      recognitionRef.current = recognition;
-      setDictationStatus(
-        canRunLocally
-          ? `Listening on this device in ${locale}…`
-          : `Listening with browser speech recognition in ${locale}… Audio may be processed online.`,
-      );
-      recognition.start();
-    } catch (error) {
-      if (requestId !== dictationAttemptRef.current) return;
-      setDictatingField(null);
-      setDictationStatus(null);
-      showToast(
-        error instanceof Error
-          ? error.message
-          : "Could not prepare speech recognition.",
-        { variant: "error" },
-      );
-    }
-  };
+    stopDictation();
+  }, [open, stopDictation]);
 
   const selectedAssignees =
     useWatch({ control: form.control, name: "assignee_ids" }) ?? [];
@@ -518,9 +267,13 @@ export function NewTaskModal({
               className="w-full rounded bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant pl-3 pr-12 py-2 text-body-md focus:outline-none focus:ring-2 focus:ring-light-primary"
             />
             <span className="absolute right-1 top-1/2 -translate-y-1/2">
-              <DictationButton
+              <SpeechDictationButton
                 active={dictatingField === "title"}
-                onClick={() => toggleDictation("title")}
+                onClick={() =>
+                  void toggleDictation("title", form.getValues("title"), (value) =>
+                    form.setValue("title", value, { shouldDirty: true, shouldValidate: true }),
+                  )
+                }
                 fieldLabel="task title"
               />
             </span>
@@ -545,9 +298,13 @@ export function NewTaskModal({
               className="w-full rounded bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 pr-12 text-body-md focus:outline-none focus:ring-2 focus:ring-light-primary"
             />
             <span className="absolute right-1 top-1">
-              <DictationButton
+              <SpeechDictationButton
                 active={dictatingField === "description"}
-                onClick={() => toggleDictation("description")}
+                onClick={() =>
+                  void toggleDictation("description", form.getValues("description") ?? "", (value) =>
+                    form.setValue("description", value, { shouldDirty: true, shouldValidate: true }),
+                  )
+                }
                 fieldLabel="task description"
               />
             </span>

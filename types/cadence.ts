@@ -144,6 +144,17 @@ export interface EventLogRecord {
   attachments: EventLogAttachmentRecord[];
 }
 
+export interface WorkNoteRecord {
+  id: string;
+  owner_id: string;
+  title: string | null;
+  content: string;
+  task_id: string | null;
+  created_at: string;
+  updated_at: string;
+  task?: EventLogTaskRecord | null;
+}
+
 export interface TagRecord {
   id: string;
   name: string;

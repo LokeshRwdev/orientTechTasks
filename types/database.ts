@@ -462,6 +462,36 @@ export interface Database {
         };
         Relationships: [];
       };
+      work_notes: {
+        Row: {
+          id: string;
+          owner_id: string;
+          title: string | null;
+          content: string;
+          task_id: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          owner_id: string;
+          title?: string | null;
+          content: string;
+          task_id?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          owner_id?: string;
+          title?: string | null;
+          content?: string;
+          task_id?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       event_log_tasks: {
         Row: {
           event_log_id: string;

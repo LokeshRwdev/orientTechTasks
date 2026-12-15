@@ -17,6 +17,7 @@ import {
   Plus,
   Search,
   Settings,
+  StickyNote,
   Sun,
   Users,
 } from "lucide-react";
@@ -42,7 +43,7 @@ interface AppShellProps {
   children: React.ReactNode;
 }
 
-const NAV_ITEMS = [
+const MAIN_NAV_ITEMS = [
   {
     href: "/dashboard",
     label: "Dashboard",
@@ -68,12 +69,29 @@ const NAV_ITEMS = [
   //   shortLabel: "Roles",
   //   icon: ShieldCheck,
   // },
+];
+
+const NOTES_NAV_ITEM = {
+  href: "/notes",
+  label: "Work notes",
+  shortLabel: "Notes",
+  icon: StickyNote,
+};
+
+const DESKTOP_NAV_ITEMS = [
+  ...MAIN_NAV_ITEMS,
+  NOTES_NAV_ITEM,
   {
     href: "/settings",
     label: "Settings",
     shortLabel: "Settings",
     icon: Settings,
   },
+];
+
+const MOBILE_NAV_ITEMS = [
+  ...MAIN_NAV_ITEMS,
+  NOTES_NAV_ITEM,
 ];
 
 export function AppShell({
@@ -96,7 +114,10 @@ export function AppShell({
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [pwaInstalled, setPwaInstalled] = useState(false);
-  const [isIosDevice, setIsIosDevice] = useState(false);
+  const isIosDevice =
+    typeof navigator !== "undefined" &&
+    (/iphone|ipad|ipod/i.test(navigator.userAgent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
   const [installHelpOpen, setInstallHelpOpen] = useState(false);
   const [localSearch, setLocalSearch] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -121,10 +142,6 @@ export function AppShell({
       setInstallPrompt(null);
     };
 
-    setIsIosDevice(
-      /iphone|ipad|ipod/i.test(navigator.userAgent) ||
-        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1),
-    );
     updateInstalledState();
     standaloneQuery.addEventListener("change", updateInstalledState);
     window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
@@ -270,7 +287,7 @@ export function AppShell({
 
           {/* Primary Navigation */}
           <nav aria-label="Main navigation" className="flex flex-col gap-1">
-            {NAV_ITEMS.map((item) => {
+            {DESKTOP_NAV_ITEMS.map((item) => {
               const isActive =
                 pathname === item.href || pathname.startsWith(`${item.href}/`);
               const Icon = item.icon;
@@ -584,7 +601,7 @@ export function AppShell({
         className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-light-surface-container-lowest/95 dark:bg-dark-surface-container-low/95 backdrop-blur-md border-t border-light-outline-variant dark:border-dark-outline-variant pb-[env(safe-area-inset-bottom)]"
       >
         <div className="grid grid-cols-5 h-16 px-1">
-          {NAV_ITEMS.map((item) => {
+          {MOBILE_NAV_ITEMS.map((item) => {
             const isActive =
               pathname === item.href || pathname.startsWith(`${item.href}/`);
             const Icon = item.icon;
