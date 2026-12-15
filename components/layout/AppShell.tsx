@@ -16,7 +16,6 @@ import {
   Plus,
   Search,
   Settings,
-  ShieldCheck,
   Sun,
   Users,
 } from "lucide-react";

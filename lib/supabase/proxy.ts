@@ -6,6 +6,17 @@ import { getSupabasePublishableKey } from "@/lib/supabase/env";
 const PUBLIC_PATHS = ["/login", "/reset-password", "/auth/callback", "/auth/signout"];
 
 export async function updateSession(request: NextRequest) {
+  const pathname = request.nextUrl.pathname;
+  // Browsers fetch the manifest and service worker outside the authenticated
+  // page flow. Redirecting these requests to /login makes the PWA un-installable.
+  if (
+    pathname === "/manifest.webmanifest" ||
+    pathname === "/sw.js" ||
+    pathname === "/offline.html"
+  ) {
+    return NextResponse.next({ request });
+  }
+
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const publishableKey = getSupabasePublishableKey();
 
@@ -35,7 +46,6 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const pathname = request.nextUrl.pathname;
   const isPublicPath = PUBLIC_PATHS.some(
     (p) => pathname === p || pathname.startsWith(`${p}/`),
   );
