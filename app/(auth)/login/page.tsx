@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useState } from "react";
+import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -13,35 +13,6 @@ import type { z } from "zod";
 
 type SignInValues = z.infer<typeof signInSchema>;
 type ForgotValues = z.infer<typeof forgotPasswordSchema>;
-
-const DEMO_ACCOUNTS = [
-  { label: "Custom / manual entry", email: "", password: "" },
-  {
-    label: "Admin — Maya Lin (Demo account)",
-    email: "maya@cadences.io",
-    password: "cadencesDemo123!",
-  },
-  {
-    label: "Manager — Claire Dubois (Demo account)",
-    email: "claire@cadences.io",
-    password: "cadencesDemo123!",
-  },
-  {
-    label: "Team Lead — Daniel Okafor (Demo account)",
-    email: "daniel@cadences.io",
-    password: "cadencesDemo123!",
-  },
-  {
-    label: "Member — Rafael Morales (Demo account)",
-    email: "rafael@cadences.io",
-    password: "cadencesDemo123!",
-  },
-  {
-    label: "Viewer — Lucas Vance (Demo account)",
-    email: "lucas@cadences.io",
-    password: "cadencesDemo123!",
-  },
-];
 
 function LoginCard() {
   const router = useRouter();
@@ -71,13 +42,6 @@ function LoginCard() {
       email: "",
     },
   });
-
-  const handleDemoSelect = (email: string) => {
-    const account = DEMO_ACCOUNTS.find((a) => a.email === email);
-    if (!account || !account.email) return;
-    signInForm.setValue("email", account.email, { shouldValidate: true });
-    signInForm.setValue("password", account.password, { shouldValidate: true });
-  };
 
   const onSignIn = async (values: SignInValues) => {
     setAuthError(null);
@@ -248,27 +212,6 @@ function LoginCard() {
                   {signInForm.formState.errors.password.message}
                 </p>
               )}
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <label
-                htmlFor="auth-role-preview"
-                className="font-body text-label-md"
-              >
-                Seed account quick-fill
-              </label>
-              <select
-                id="auth-role-preview"
-                defaultValue=""
-                onChange={(e) => handleDemoSelect(e.target.value)}
-                className="rounded bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-body-sm text-light-on-surface dark:text-dark-on-surface"
-              >
-                {DEMO_ACCOUNTS.map((acc) => (
-                  <option key={acc.label} value={acc.email}>
-                    {acc.label}
-                  </option>
-                ))}
-              </select>
             </div>
 
             <button

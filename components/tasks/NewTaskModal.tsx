@@ -110,9 +110,9 @@ function DictationButton({
     <button
       type="button"
       onClick={onClick}
-      aria-label={`${active ? "Stop" : "Start"} on-device dictation for ${fieldLabel}`}
+      aria-label={`${active ? "Stop" : "Start"} speech dictation for ${fieldLabel}`}
       aria-pressed={active}
-      title={active ? "Stop dictation" : "Dictate on this device"}
+      title={active ? "Stop dictation" : "Dictate with speech recognition"}
       className={`inline-flex h-9 w-9 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary ${
         active
           ? "bg-danger-container text-danger"
@@ -230,9 +230,10 @@ export function NewTaskModal({
 
     const requestId = ++dictationAttemptRef.current;
     setDictatingField(field);
-    setDictationStatus("Checking on-device language support…");
+    setDictationStatus("Preparing speech recognition…");
 
     let locale = navigator.language || "en-US";
+    let canRunLocally = false;
     try {
       if (Recognition.available) {
         const locales = [locale];
@@ -242,12 +243,20 @@ export function NewTaskModal({
 
         let selectedLocale: string | null = null;
         for (const candidate of [...new Set(locales)]) {
-          const availability = await Recognition.available({
-            langs: [candidate],
-            processLocally: true,
-          });
+          let availability: LanguagePackStatus;
+          try {
+            availability = await Recognition.available({
+              langs: [candidate],
+              processLocally: true,
+            });
+          } catch {
+            // A failed local capability check should not block the browser's
+            // regular speech recognition service.
+            break;
+          }
           if (availability === "available") {
             selectedLocale = candidate;
+            canRunLocally = true;
             break;
           }
           if (
@@ -258,38 +267,42 @@ export function NewTaskModal({
             setDictationStatus(
               `Preparing the ${candidate} language pack on this device…`,
             );
-            const installed = await Recognition.install({
-              langs: [candidate],
-              processLocally: true,
-            });
-            if (installed) {
-              selectedLocale = candidate;
-              break;
+            try {
+              const installed = await Recognition.install({
+                langs: [candidate],
+                processLocally: true,
+              });
+              if (installed) {
+                selectedLocale = candidate;
+                canRunLocally = true;
+                break;
+              }
+            } catch {
+              // Keep going; the browser may still provide its regular
+              // speech recognition service without a local language pack.
             }
           }
           if (requestId !== dictationAttemptRef.current) return;
         }
 
-        if (!selectedLocale) {
-          throw new Error(
-            `No local speech language pack is available for ${locale}${locale.toLowerCase().startsWith("en-") ? ", en-US, or en-GB" : ""}.`,
+        if (selectedLocale) {
+          locale = selectedLocale;
+        } else {
+          setDictationStatus(
+            "No local language pack found. Using your browser’s speech service; audio may be processed online…",
           );
         }
-        locale = selectedLocale;
       }
 
       if (requestId !== dictationAttemptRef.current) return;
       const recognition = new Recognition();
-      if (!("processLocally" in recognition)) {
-        throw new Error(
-          "This browser cannot guarantee on-device speech recognition. Try a browser that supports local recognition.",
-        );
-      }
 
       recognition.lang = locale;
       recognition.continuous = true;
       recognition.interimResults = true;
-      recognition.processLocally = true;
+      if (canRunLocally && "processLocally" in recognition) {
+        recognition.processLocally = true;
+      }
       dictationBaseRef.current = (form.getValues(field) ?? "").trimEnd();
       recognition.onresult = (event) => {
         if (recognitionRef.current !== recognition) return;
@@ -313,12 +326,12 @@ export function NewTaskModal({
         const messages: Record<string, string> = {
           "not-allowed": "Allow microphone access in your browser to dictate.",
           "service-not-allowed":
-            "On-device speech recognition is unavailable in this browser.",
-          "language-not-supported": `The ${recognition.lang} local language pack could not be used.`,
+            "The browser speech recognition service is unavailable right now. Check your connection and try again.",
+          "language-not-supported": `Speech recognition does not support ${recognition.lang} in this browser.`,
           "no-speech": "No speech was detected. Try again when you are ready.",
         };
         showToast(
-          messages[event.error] ?? "Could not start on-device dictation.",
+          messages[event.error] ?? "Could not start speech dictation.",
           { variant: "error" },
         );
         recognitionRef.current = null;
@@ -335,9 +348,9 @@ export function NewTaskModal({
 
       recognitionRef.current = recognition;
       setDictationStatus(
-        locale === (navigator.language || "en-US")
-          ? "Listening on this device…"
-          : `Listening on this device in ${locale}…`,
+        canRunLocally
+          ? `Listening on this device in ${locale}…`
+          : `Listening with browser speech recognition in ${locale}… Audio may be processed online.`,
       );
       recognition.start();
     } catch (error) {
@@ -347,7 +360,7 @@ export function NewTaskModal({
       showToast(
         error instanceof Error
           ? error.message
-          : "Could not prepare on-device speech recognition.",
+          : "Could not prepare speech recognition.",
         { variant: "error" },
       );
     }
