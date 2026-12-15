@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { useForm, useWatch } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Modal } from "@/components/ui/Overlays";
@@ -21,15 +21,11 @@ const memberFieldsSchema = z.object({
   status: z.enum(["active", "inactive"]),
   joined_on: z.string().optional(),
   capacity_limit: z.coerce.number().int().min(1).max(50),
-  send_invite: z.boolean(),
   initial_password: z.string().optional(),
 });
 
 const createMemberFormSchema = memberFieldsSchema.superRefine((values, context) => {
-  if (
-    !values.send_invite &&
-    (!values.initial_password || values.initial_password.length < 8)
-  ) {
+  if (!values.initial_password || values.initial_password.length < 8) {
     context.addIssue({
       code: "custom",
       path: ["initial_password"],
@@ -78,7 +74,6 @@ export function MemberModal({
       status: "active",
       joined_on: defaultTodayStr,
       capacity_limit: 5,
-      send_invite: true,
       initial_password: "",
     },
   });
@@ -96,7 +91,6 @@ export function MemberModal({
         status: editingMember.status,
         joined_on: editingMember.joined_on,
         capacity_limit: editingMember.capacity_limit ?? 5,
-        send_invite: false,
         initial_password: "",
       });
     } else {
@@ -110,13 +104,10 @@ export function MemberModal({
         status: "active",
         joined_on: defaultTodayStr,
         capacity_limit: 5,
-        send_invite: true,
         initial_password: "",
       });
     }
   }, [open, editingMember, defaultRoleId, defaultTodayStr, form]);
-
-  const sendInvite = useWatch({ control: form.control, name: "send_invite" });
 
   const onSubmit = async (values: MemberFormValues) => {
     setSubmitError(null);
@@ -150,22 +141,14 @@ export function MemberModal({
           status: values.status,
           joined_on: values.joined_on,
           capacity_limit: values.capacity_limit,
-          send_invite: values.send_invite,
-          initial_password:
-            !values.send_invite && values.initial_password
-              ? values.initial_password
-              : undefined,
+          initial_password: values.initial_password,
         });
         if (!res.ok) {
           setSubmitError(res.error);
           showToast(res.error, { variant: "error" });
           return;
         }
-        showToast(
-          values.send_invite
-            ? `Invited ${values.full_name} via email`
-            : `Created account for ${values.full_name}`,
-        );
+        showToast(`Created account for ${values.full_name}`);
       }
       onSaved();
       handleClose();
@@ -364,39 +347,24 @@ export function MemberModal({
         </div>
 
         {!editingMember && (
-          <div className="p-3 rounded bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-3">
-            <label className="flex items-center gap-2.5 cursor-pointer">
-              <input
-                type="checkbox"
-                {...form.register("send_invite")}
-                className="rounded border-light-outline-variant text-light-primary focus:ring-light-primary"
-              />
-              <span className="font-body text-body-sm">
-                Send Supabase email invitation link (recommended)
-              </span>
+          <div className="p-3 rounded bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-1.5">
+            <label
+              htmlFor="member-password"
+              className="font-body text-label-md"
+            >
+              Temporary password (min 8 chars)
             </label>
-
-            {!sendInvite && (
-              <div className="flex flex-col gap-1.5">
-                <label
-                  htmlFor="member-password"
-                  className="font-body text-label-md"
-                >
-                  Temporary password (min 8 chars)
-                </label>
-                <input
-                  id="member-password"
-                  type="password"
-                  placeholder="OTgripTemp123!"
-                  {...form.register("initial_password")}
-                  className="rounded bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-body-md"
-                />
-                {form.formState.errors.initial_password && (
-                  <p className="text-label-md text-danger">
-                    {form.formState.errors.initial_password.message}
-                  </p>
-                )}
-              </div>
+            <input
+              id="member-password"
+              type="password"
+              placeholder="OTgripTemp123!"
+              {...form.register("initial_password")}
+              className="rounded bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-body-md"
+            />
+            {form.formState.errors.initial_password && (
+              <p className="text-label-md text-danger">
+                {form.formState.errors.initial_password.message}
+              </p>
             )}
           </div>
         )}

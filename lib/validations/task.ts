@@ -21,6 +21,7 @@ export const createTaskSchema = z.object({
   estimated_hours: z.coerce.number().min(0).max(1000).default(4),
   project_id: postgresUuidSchema.optional().nullable(),
   responsibility_id: postgresUuidSchema.optional().nullable(),
+  linked_task_id: postgresUuidSchema.optional().nullable(),
   reviewer_id: postgresUuidSchema.optional().nullable(),
   assignee_ids: z.array(postgresUuidSchema).default([]),
   tags: z.array(z.string().trim().min(1).max(32)).default([]),

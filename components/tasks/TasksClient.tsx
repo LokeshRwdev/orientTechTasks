@@ -457,7 +457,6 @@ export function TasksClient({
   tasks,
   users,
   projects,
-  responsibilities,
   notifications,
   canCreateTask,
   canEditTasks,
@@ -1192,7 +1191,7 @@ export function TasksClient({
         onClose={() => setNewModalOpen(false)}
         users={users}
         projects={projects}
-        responsibilities={responsibilities}
+        existingTasks={tasks}
         onCreated={() => router.refresh()}
       />
     </AppShell>

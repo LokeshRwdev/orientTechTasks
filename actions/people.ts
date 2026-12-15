@@ -54,50 +54,26 @@ export async function createMemberAction(
       return { ok: false, error: "Only Admins can assign the Admin role." };
     }
 
-    let userId: string | undefined;
-
-    if (v.send_invite && !v.initial_password) {
-      const { data: invited, error: inviteErr } =
-        await admin.auth.admin.inviteUserByEmail(v.email, {
-          data: {
-            full_name: v.full_name,
-            role_id: v.role_id,
-            role_slug: roleRow.slug,
-            department: v.department ?? undefined,
-            phone: v.phone ?? undefined,
-          },
-        });
-      if (inviteErr || !invited.user) {
-        return {
-          ok: false,
-          error: inviteErr?.message ?? "Failed to invite user.",
-        };
-      }
-      userId = invited.user.id;
-    } else {
-      const { data: created, error: createErr } =
-        await admin.auth.admin.createUser({
-          email: v.email,
-          password:
-            v.initial_password ||
-            `OTgrip-${crypto.randomUUID().slice(0, 12)}!`,
-          email_confirm: true,
-          user_metadata: {
-            full_name: v.full_name,
-            role_id: v.role_id,
-            role_slug: roleRow.slug,
-            department: v.department ?? undefined,
-            phone: v.phone ?? undefined,
-          },
-        });
-      if (createErr || !created.user) {
-        return {
-          ok: false,
-          error: createErr?.message ?? "Failed to create user account.",
-        };
-      }
-      userId = created.user.id;
+    const { data: created, error: createErr } =
+      await admin.auth.admin.createUser({
+        email: v.email,
+        password: v.initial_password,
+        email_confirm: true,
+        user_metadata: {
+          full_name: v.full_name,
+          role_id: v.role_id,
+          role_slug: roleRow.slug,
+          department: v.department ?? undefined,
+          phone: v.phone ?? undefined,
+        },
+      });
+    if (createErr || !created.user) {
+      return {
+        ok: false,
+        error: createErr?.message ?? "Failed to create user account.",
+      };
     }
+    const userId = created.user.id;
 
     const { error: profileErr } = await admin.from("profiles").upsert({
       id: userId,

@@ -139,6 +139,15 @@ export async function DELETE(
     return NextResponse.json({ error: "Profile not found" }, { status: 404 });
   }
 
+  const isSelf = ctx.userId === personId;
+  const isAdmin = ctx.roleSlug === "admin";
+  if (!isSelf && !isAdmin) {
+    return NextResponse.json(
+      { error: "Only the member or an Admin can remove this profile picture" },
+      { status: 403 },
+    );
+  }
+
   const bucket = getAvatarsBucket();
   const objectPath = extractAvatarObjectPath(profile.avatar_url, personId, bucket);
   const { error: updateError } = await supabase
@@ -151,7 +160,8 @@ export async function DELETE(
   }
 
   if (objectPath) {
-    const { error: removeError } = await supabase.storage.from(bucket).remove([objectPath]);
+    const storageClient = isAdmin && !isSelf ? createAdminClient() : supabase;
+    const { error: removeError } = await storageClient.storage.from(bucket).remove([objectPath]);
     if (removeError) {
       return NextResponse.json({ error: removeError.message }, { status: 400 });
     }

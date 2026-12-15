@@ -26,7 +26,9 @@ function revalidateTaskPaths(taskId?: string) {
   if (taskId) revalidatePath(`/tasks/${taskId}`);
 }
 
-export async function createTaskAction(input: unknown): Promise<ActionResult<{ id: string; task_key: string }>> {
+export async function createTaskAction(
+  input: unknown,
+): Promise<ActionResult<{ id: string; task_key: string; linkWarning?: string }>> {
   const ctx = await requireAuth();
   if (!canCreateOrAssignTasks(ctx)) {
     return { ok: false, error: "Viewers have read-only access and cannot create tasks." };
@@ -89,8 +91,45 @@ export async function createTaskAction(input: unknown): Promise<ActionResult<{ i
     }
   }
 
+  let linkWarning: string | undefined;
+  if (v.linked_task_id) {
+    const { data: targetTask } = await supabase
+      .from("tasks")
+      .select("id, title, is_group, parent_task_id, archived")
+      .eq("id", v.linked_task_id)
+      .maybeSingle();
+
+    if (!targetTask || targetTask.archived) {
+      linkWarning = "The selected linked task is no longer active.";
+    } else if (targetTask.is_group || targetTask.parent_task_id) {
+      const targetGroupId = targetTask.is_group
+        ? targetTask.id
+        : targetTask.parent_task_id!;
+      const { error: linkErr } = await supabase.rpc("add_task_group_member", {
+        target_group_id: targetGroupId,
+        member_task_id: created.id,
+      });
+      if (linkErr) {
+        linkWarning = linkErr.message;
+      } else {
+        revalidateTaskPaths(targetGroupId);
+      }
+    } else {
+      const { error: groupErr } = await supabase.rpc("create_task_group", {
+        group_title: targetTask.title,
+        group_description: null,
+        member_task_ids: [targetTask.id, created.id],
+      });
+      if (groupErr) {
+        linkWarning = groupErr.message;
+      } else {
+        revalidateTaskPaths(targetTask.id);
+      }
+    }
+  }
+
   revalidateTaskPaths(created.id);
-  return { ok: true, data: created };
+  return { ok: true, data: { ...created, linkWarning } };
 }
 
 export async function updateTaskAction(input: unknown): Promise<ActionResult> {

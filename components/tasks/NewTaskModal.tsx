@@ -21,6 +21,7 @@ import type {
   ProfileRecord,
   ProjectRecord,
   ResponsibilityRecord,
+  TaskRecord,
 } from "@/types/cadence";
 import type { TaskPriority, TaskStatus } from "@/types/database";
 
@@ -32,7 +33,7 @@ const formSchema = z.object({
   due_date: z.string().optional(),
   estimated_hours: z.coerce.number().min(0).max(1000),
   project_id: z.string().optional(),
-  responsibility_id: z.string().optional(),
+  linked_task_id: z.string().optional(),
   assignee_ids: z.array(z.string()),
   tags_raw: z.string().optional(),
 });
@@ -45,7 +46,8 @@ interface NewTaskModalProps {
   onClose: () => void;
   users: ProfileRecord[];
   projects: ProjectRecord[];
-  responsibilities: ResponsibilityRecord[];
+  existingTasks?: TaskRecord[];
+  responsibilities?: ResponsibilityRecord[];
   defaultStatus?: TaskStatus;
   onCreated: () => void;
 }
@@ -133,10 +135,11 @@ export function NewTaskModal({
   onClose,
   users,
   projects,
-  responsibilities,
+  existingTasks = [],
   defaultStatus = "todo",
   onCreated,
 }: NewTaskModalProps) {
+  const linkableTasks = existingTasks.filter((task) => !task.archived);
   const { showToast } = useToast();
   const [dictatingField, setDictatingField] = useState<DictationField | null>(
     null,
@@ -162,7 +165,7 @@ export function NewTaskModal({
       due_date: "",
       estimated_hours: 6,
       project_id: projects[0]?.id ?? "",
-      responsibility_id: "",
+      linked_task_id: "",
       assignee_ids: users[0] ? [users[0].id] : [],
       tags_raw: "",
     },
@@ -178,7 +181,7 @@ export function NewTaskModal({
       due_date: getDefaultDueDate(),
       estimated_hours: 6,
       project_id: projects[0]?.id ?? "",
-      responsibility_id: "",
+      linked_task_id: "",
       assignee_ids: users[0] ? [users[0].id] : [],
       tags_raw: "",
     });
@@ -396,7 +399,7 @@ export function NewTaskModal({
         due_date: values.due_date || null,
         estimated_hours: values.estimated_hours,
         project_id: values.project_id || null,
-        responsibility_id: values.responsibility_id || null,
+        linked_task_id: values.linked_task_id || null,
         assignee_ids: values.assignee_ids,
         tags,
       });
@@ -423,7 +426,12 @@ export function NewTaskModal({
         }
       }
 
-      if (failedUploads.length === 0) {
+      if (res.data.linkWarning) {
+        showToast(
+          `Created ${res.data.task_key}, but could not link task: ${res.data.linkWarning}`,
+          { variant: "error", durationMs: 7000 },
+        );
+      } else if (failedUploads.length === 0) {
         showToast(
           attachments.length
             ? `Created ${res.data.task_key} with ${attachments.length} attachment${attachments.length === 1 ? "" : "s"}`
@@ -620,18 +628,19 @@ export function NewTaskModal({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="new-resp" className="font-body text-label-md">
-              Linked responsibility
+            <label htmlFor="new-linked-task" className="font-body text-label-md">
+              Linked task
             </label>
             <select
-              id="new-resp"
-              {...form.register("responsibility_id")}
+              id="new-linked-task"
+              {...form.register("linked_task_id")}
               className="rounded bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-body-md"
             >
               <option value="">None</option>
-              {responsibilities.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.title}
+              {linkableTasks.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.task_key} — {t.title}
+                  {t.is_group ? " (Supertask)" : ""}
                 </option>
               ))}
             </select>

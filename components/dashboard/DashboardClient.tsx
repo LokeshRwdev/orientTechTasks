@@ -80,7 +80,6 @@ export function DashboardClient({
   tasks,
   users,
   projects,
-  responsibilities,
   notifications,
   defaultCapacity,
   canCreateTask,
@@ -654,7 +653,7 @@ export function DashboardClient({
         onClose={() => setNewModalOpen(false)}
         users={users}
         projects={projects}
-        responsibilities={responsibilities}
+        existingTasks={tasks}
         onCreated={() => router.refresh()}
       />
     </AppShell>

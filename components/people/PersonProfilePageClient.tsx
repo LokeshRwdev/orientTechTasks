@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ArrowLeft, Pencil, Phone, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Camera, Pencil, Phone, Upload, X } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge, Card } from "@/components/ui/Card";
@@ -19,6 +19,7 @@ import {
 } from "@/actions/notifications";
 import { useToast } from "@/components/providers/ToastProvider";
 import { daysDiffFromToday, getDeadlineMeta } from "@/lib/dates";
+import { AVATAR_ACCEPT_ATTR, validateAvatarFile } from "@/lib/storage";
 import {
   cn,
   getPriorityBadgeClass,
@@ -40,6 +41,7 @@ interface PersonProfilePageClientProps {
   responsibilities: ResponsibilityRecord[];
   notifications: NotificationRecord[];
   canManageDuties: boolean;
+  canManageMemberAvatar: boolean;
   canEditMemberPhone: boolean;
   canCreateTask: boolean;
   serverNowIso: string;
@@ -52,6 +54,7 @@ export function PersonProfilePageClient({
   responsibilities,
   notifications,
   canManageDuties,
+  canManageMemberAvatar,
   canEditMemberPhone,
   canCreateTask,
   serverNowIso,
@@ -60,7 +63,63 @@ export function PersonProfilePageClient({
   const { showToast } = useToast();
   const [newResp, setNewResp] = useState("");
   const [editingPhone, setEditingPhone] = useState(false);
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
   const isOwnProfile = currentUser.id === person.id;
+
+  const handleAvatarChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    const validationError = validateAvatarFile(file);
+    if (validationError) {
+      showToast(validationError, { variant: "error" });
+      event.target.value = "";
+      return;
+    }
+
+    setAvatarBusy(true);
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      const response = await fetch(`/api/people/${person.id}/avatar`, {
+        method: "POST",
+        body,
+      });
+      const result = (await response.json()) as { error?: string };
+      if (!response.ok) throw new Error(result.error || "Failed to update profile picture");
+
+      showToast(`${person.full_name}'s profile picture updated`);
+      router.refresh();
+    } catch (error) {
+      showToast(
+        error instanceof Error ? error.message : "Failed to update profile picture",
+        { variant: "error" },
+      );
+    } finally {
+      setAvatarBusy(false);
+      event.target.value = "";
+    }
+  };
+
+  const handleAvatarRemove = async () => {
+    setAvatarBusy(true);
+    try {
+      const response = await fetch(`/api/people/${person.id}/avatar`, { method: "DELETE" });
+      const result = (await response.json()) as { error?: string };
+      if (!response.ok) throw new Error(result.error || "Failed to remove profile picture");
+
+      showToast(`${person.full_name}'s profile picture removed`);
+      router.refresh();
+    } catch (error) {
+      showToast(
+        error instanceof Error ? error.message : "Failed to remove profile picture",
+        { variant: "error" },
+      );
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
 
   const memberTasks = useMemo(
     () =>
@@ -131,8 +190,47 @@ export function PersonProfilePageClient({
       {/* Header Card */}
       <Card className="p-4 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-5 sm:gap-6">
         <div className="flex items-center gap-4 min-w-0">
-          <div className="relative">
-            <Avatar src={person.avatar_url} name={person.full_name} size="2xl" />
+          <div className="flex shrink-0 flex-col items-center gap-1.5">
+            <div className="relative">
+              <Avatar src={person.avatar_url} name={person.full_name} size="2xl" />
+              {canManageMemberAvatar && (
+                <>
+                  <input
+                    ref={avatarInputRef}
+                    type="file"
+                    accept={AVATAR_ACCEPT_ATTR}
+                    onChange={handleAvatarChange}
+                    className="sr-only"
+                    aria-label={`Choose ${person.full_name}'s profile picture`}
+                  />
+                  <button
+                    type="button"
+                    disabled={avatarBusy}
+                    onClick={() => avatarInputRef.current?.click()}
+                    aria-label={`Change ${person.full_name}'s profile picture`}
+                    title={`Change ${person.full_name}'s profile picture`}
+                    className="absolute -bottom-1 -right-1 inline-flex h-8 w-8 items-center justify-center rounded-full border-2 border-light-surface bg-light-primary text-white shadow-sm hover:bg-light-primary-container disabled:opacity-60 dark:border-dark-surface dark:bg-dark-primary dark:hover:bg-dark-primary-container"
+                  >
+                    {avatarBusy ? (
+                      <Upload className="h-4 w-4 animate-pulse" aria-hidden="true" />
+                    ) : (
+                      <Camera className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </button>
+                </>
+              )}
+            </div>
+            {canManageMemberAvatar && person.avatar_url && (
+              <button
+                type="button"
+                disabled={avatarBusy}
+                onClick={() => void handleAvatarRemove()}
+                className="inline-flex items-center gap-1 font-body text-label-sm text-light-on-surface-variant hover:text-danger disabled:opacity-60 dark:text-dark-on-surface-variant"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                Remove
+              </button>
+            )}
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2.5 flex-wrap">

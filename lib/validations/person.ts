@@ -13,16 +13,9 @@ export const createMemberSchema = z.object({
   status: userStatusEnum.default("active"),
   joined_on: z.string().optional(),
   capacity_limit: z.coerce.number().int().min(1).max(50).default(5),
-  send_invite: z.boolean().default(true),
-  initial_password: z.string().min(8).optional(),
-}).superRefine((values, context) => {
-  if (!values.send_invite && !values.initial_password) {
-    context.addIssue({
-      code: "custom",
-      path: ["initial_password"],
-      message: "A temporary password is required when no invite is sent.",
-    });
-  }
+  initial_password: z
+    .string()
+    .min(8, "A temporary password with at least 8 characters is required."),
 });
 
 export const updateMemberSchema = z.object({

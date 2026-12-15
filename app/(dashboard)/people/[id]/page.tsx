@@ -36,6 +36,7 @@ async function PersonProfileContent({
       responsibilities={responsibilities}
       notifications={notifications}
       canManageDuties={canManageDuties(ctx)}
+      canManageMemberAvatar={ctx.roleSlug === "admin" && ctx.userId !== person.id}
       canEditMemberPhone={ctx.userId === person.id || canManageUsers(ctx)}
       canCreateTask={canCreateOrAssignTasks(ctx)}
       serverNowIso={serverNowIso}
