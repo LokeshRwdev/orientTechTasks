@@ -14,7 +14,7 @@ function shouldTrackRequest(rawUrl: string, method: string, headers: Headers): b
     if (url.origin === window.location.origin) {
       if (url.pathname.startsWith("/api/") || headers.has("next-action")) return true;
       return (
-        (url.searchParams.has("_rsc") || headers.get("accept")?.includes("text/x-component")) &&
+        (url.searchParams.has("_rsc") || headers.get("accept")?.includes("text/x-component") === true) &&
         !isPrefetch
       );
     }
