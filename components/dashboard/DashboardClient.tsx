@@ -96,7 +96,10 @@ export function DashboardClient({
   const [newModalOpen, setNewModalOpen] = useState(false);
   const [chartView, setChartView] = useState<"bars" | "recharts">("bars");
 
-  const activeTasks = useMemo(() => tasks.filter((t) => !t.archived), [tasks]);
+  const activeTasks = useMemo(
+    () => tasks.filter((t) => !t.archived && !t.is_group),
+    [tasks],
+  );
 
   const filteredTasks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();

@@ -5,7 +5,7 @@ import {
   getNotifications,
   getProfiles,
   getResponsibilities,
-  getTasks,
+  getTaskSummaries,
 } from "@/lib/queries";
 import { PersonProfilePageClient } from "@/components/people/PersonProfilePageClient";
 import { DashboardSkeleton } from "@/components/ui/Feedback";
@@ -19,7 +19,7 @@ async function PersonProfileContent({
   const ctx = await requireAuth();
   const [profiles, tasks, responsibilities, notifications] = await Promise.all([
     getProfiles(),
-    getTasks(false),
+    getTaskSummaries(false),
     getResponsibilities(),
     getNotifications(ctx.userId),
   ]);

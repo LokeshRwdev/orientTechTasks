@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#A33E00" />
+    <title>You're offline · OTgrip Tasks</title>
+    <style>
+      :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+      body { min-height: 100vh; margin: 0; display: grid; place-items: center; background: #faf9fd; color: #101114; }
+      main { width: min(28rem, calc(100% - 3rem)); padding: 2rem; border: 1px solid #e3e2e6; border-radius: 1rem; background: #fff; box-sizing: border-box; }
+      .icon { width: 2.5rem; height: 2.5rem; display: grid; place-items: center; border-radius: .5rem; color: #fff; background: #a33e00; font-weight: 700; }
+      h1 { margin: 1.25rem 0 .5rem; font-size: 1.4rem; }
+      p { color: #55565a; line-height: 1.55; }
+      button { min-height: 2.75rem; padding: .65rem 1rem; border: 0; border-radius: .5rem; background: #a33e00; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+      @media (prefers-color-scheme: dark) { body { background: #101114; color: #fff; } main { background: #1b1b1f; border-color: #2f3034; } p { color: #c5c5ca; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="icon" aria-hidden="true">OT</div>
+      <h1>You're offline</h1>
+      <p>OTgrip Tasks needs an internet connection to load your workspace. Reconnect and try again.</p>
+      <button type="button" onclick="location.reload()">Try again</button>
+    </main>
+  </body>
+</html>

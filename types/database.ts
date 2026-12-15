@@ -166,6 +166,8 @@ export interface Database {
         Row: {
           id: string;
           task_key: string;
+          is_group: boolean;
+          parent_task_id: string | null;
           title: string;
           description: string | null;
           priority: TaskPriority;
@@ -186,6 +188,8 @@ export interface Database {
         Insert: {
           id?: string;
           task_key?: string;
+          is_group?: boolean;
+          parent_task_id?: string | null;
           title: string;
           description?: string | null;
           priority?: TaskPriority;
@@ -206,6 +210,8 @@ export interface Database {
         Update: {
           id?: string;
           task_key?: string;
+          is_group?: boolean;
+          parent_task_id?: string | null;
           title?: string;
           description?: string | null;
           priority?: TaskPriority;
@@ -589,6 +595,26 @@ export interface Database {
       };
     };
     Functions: {
+      create_task_group: {
+        Args: { group_title: string; group_description: string | null; member_task_ids: string[] };
+        Returns: string;
+      };
+      add_task_group_member: {
+        Args: { target_group_id: string; member_task_id: string };
+        Returns: undefined;
+      };
+      remove_task_group_member: {
+        Args: { target_group_id: string; member_task_id: string };
+        Returns: boolean;
+      };
+      archive_task_group: {
+        Args: { target_group_id: string };
+        Returns: undefined;
+      };
+      move_task_group_status: {
+        Args: { target_group_id: string; next_status: TaskStatus };
+        Returns: number;
+      };
       current_user_role: {
         Args: Record<PropertyKey, never>;
         Returns: AppRole;

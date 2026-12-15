@@ -2,7 +2,7 @@
 
 ## Create the first Admin
 
-For a new database, apply migrations `0001` through `0005` in order. For an existing database, apply only the migration files that have not already completed; the event logging feature is added by `0005_event_logging.sql`. Migration `0003` ensures the standard roles exist, while `0004` sets avatar and task attachment bucket limits. For a clean development database, run `seed.sql` afterward to add demo data. Do not run the full demo seed against production just to add roles.
+For a new database, apply migrations `0001` through `0008` in order. For an existing database, apply only migration files that have not already completed; event logging is added by `0005_event_logging.sql`, task grouping by `0006_task_grouping.sql`, moving a whole supertask between workflow columns by `0007_move_task_groups.sql`, and 50 MB attachment limits by `0008_attachment_size_limit_50mb.sql`. Migration `0003` ensures the standard roles exist. For a clean development database, run `seed.sql` afterward to add demo data. Do not run the full demo seed against production just to add roles.
 
 There is intentionally no public first-Admin button. Create the first account in Supabase **Authentication → Users → Add user** and confirm its email. Then open **SQL Editor** and run this query, replacing the email with that account's email:
 

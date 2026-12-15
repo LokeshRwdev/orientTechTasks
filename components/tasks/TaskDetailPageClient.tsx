@@ -278,6 +278,11 @@ export function TaskDetailPageClient({
                 <span className="font-mono text-mono-sm px-2 py-0.5 rounded bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant">
                   {task.task_key}
                 </span>
+                {task.is_group && (
+                  <span className="font-body text-label-md px-2.5 py-0.5 rounded-full bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container">
+                    Supertask · {task.groupMembers.length} tasks
+                  </span>
+                )}
                 <span className="font-body text-label-md px-2.5 py-0.5 rounded-full bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container">
                   {task.project?.name ?? "General"}
                 </span>
@@ -298,6 +303,15 @@ export function TaskDetailPageClient({
               {task.description || "No description provided."}
             </p>
 
+            {task.parentGroup && (
+              <Link
+                href={`/tasks/${task.parentGroup.id}`}
+                className="inline-flex w-fit items-center gap-2 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container px-3 py-1.5 text-label-md hover:border-light-primary dark:hover:border-dark-primary"
+              >
+                Part of <strong>{task.parentGroup.title}</strong>
+              </Link>
+            )}
+
             {task.tags.length > 0 && (
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 {task.tags.map((tag) => (
@@ -312,7 +326,37 @@ export function TaskDetailPageClient({
             )}
           </Card>
 
+          {task.is_group && (
+            <Card className="p-4 sm:p-6 flex flex-col gap-4">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-headline text-headline-md">Member tasks ({task.groupMembers.length})</h2>
+                  <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Completion and status are calculated from member tasks.
+                  </p>
+                </div>
+                <span className="shrink-0 font-mono text-mono-sm px-2.5 py-1 rounded-full bg-light-surface-container dark:bg-dark-surface-container tabular-nums">
+                  {task.groupMembers.filter((member) => member.status === "done").length}/{task.groupMembers.length} done
+                </span>
+              </div>
+              <div className="flex flex-col divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
+                {task.groupMembers.map((member) => (
+                  <Link key={member.id} href={`/tasks/${member.id}`} className="flex items-center justify-between gap-3 py-3 hover:text-light-primary dark:hover:text-dark-primary">
+                    <span className="min-w-0">
+                      <span className="mr-2 font-mono text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">{member.task_key}</span>
+                      <span className="font-body text-body-md font-medium">{member.title}</span>
+                    </span>
+                    <span className="shrink-0 text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      {STATUS_LABELS[member.status]} · {member.progress}%
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            </Card>
+          )}
+
           {/* Subtasks & Checklist */}
+          {!task.is_group && (
           <Card className="p-4 sm:p-6 flex flex-col gap-4">
             <div className="flex items-center justify-between gap-4">
               <div>
@@ -402,6 +446,7 @@ export function TaskDetailPageClient({
               </form>
             )}
           </Card>
+          )}
 
           {/* Attachments */}
           {linkedEvents.length > 0 && (
@@ -565,7 +610,7 @@ export function TaskDetailPageClient({
               <select
                 id="meta-status"
                 value={task.status}
-                disabled={!canEdit}
+                disabled={!canEdit || task.is_group}
                 onChange={(e) =>
                   updateField("status", e.target.value as TaskStatus)
                 }
@@ -589,7 +634,7 @@ export function TaskDetailPageClient({
               <select
                 id="meta-priority"
                 value={task.priority}
-                disabled={!canEdit}
+                disabled={!canEdit || task.is_group}
                 onChange={(e) =>
                   updateField("priority", e.target.value as TaskPriority)
                 }
@@ -624,7 +669,7 @@ export function TaskDetailPageClient({
                         {u.full_name}
                       </span>
                     </Link>
-                    {canEdit && (
+                    {canEdit && !task.is_group && (
                       <button
                         type="button"
                         onClick={async () => {
@@ -644,7 +689,7 @@ export function TaskDetailPageClient({
                   </div>
                 ))}
               </div>
-              {canEdit && (
+              {canEdit && !task.is_group && (
                 <select
                   aria-label="Add or toggle assignee"
                   value=""
@@ -706,7 +751,7 @@ export function TaskDetailPageClient({
                   id="meta-due-date"
                   type="date"
                   value={task.due_date ?? ""}
-                  disabled={!canEdit}
+                  disabled={!canEdit || task.is_group}
                   onChange={(e) => updateField("due_date", e.target.value)}
                   className="rounded bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant px-2 py-1 font-mono text-mono-sm tabular-nums"
                 />
@@ -737,7 +782,7 @@ export function TaskDetailPageClient({
                 style={{ width: `${timerPct}%` }}
               />
             </div>
-            {canEdit && (
+            {canEdit && !task.is_group && (
               <Button
                 variant="secondary"
                 onClick={handleToggleTimer}

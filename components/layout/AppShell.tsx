@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Download,
   LayoutDashboard,
   Layers,
   LogOut,
@@ -23,6 +24,11 @@ import { Avatar } from "@/components/ui/Avatar";
 import { useTheme } from "@/components/providers/ThemeProvider";
 import { cn } from "@/lib/utils";
 import type { NotificationRecord, ProfileRecord } from "@/types/cadence";
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
+}
 
 interface AppShellProps {
   currentUser: ProfileRecord | null;
@@ -88,6 +94,10 @@ export function AppShell({
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [pwaInstalled, setPwaInstalled] = useState(false);
+  const [isIosDevice, setIsIosDevice] = useState(false);
+  const [installHelpOpen, setInstallHelpOpen] = useState(false);
   const [localSearch, setLocalSearch] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
@@ -95,6 +105,56 @@ export function AppShell({
 
   const effectiveSearch = searchQuery !== undefined ? searchQuery : localSearch;
   const unreadCount = notifications.filter((n) => !n.is_read).length;
+
+  useEffect(() => {
+    const standaloneNavigator = navigator as Navigator & { standalone?: boolean };
+    const standaloneQuery = window.matchMedia("(display-mode: standalone)");
+    const updateInstalledState = () => {
+      setPwaInstalled(standaloneQuery.matches || standaloneNavigator.standalone === true);
+    };
+    const handleBeforeInstallPrompt = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as BeforeInstallPromptEvent);
+    };
+    const handleInstalled = () => {
+      setPwaInstalled(true);
+      setInstallPrompt(null);
+    };
+
+    setIsIosDevice(
+      /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1),
+    );
+    updateInstalledState();
+    standaloneQuery.addEventListener("change", updateInstalledState);
+    window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
+    window.addEventListener("appinstalled", handleInstalled);
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch((error: unknown) => {
+        console.error("Could not register the OTgrip Tasks service worker:", error);
+      });
+    }
+
+    return () => {
+      standaloneQuery.removeEventListener("change", updateInstalledState);
+      window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
+      window.removeEventListener("appinstalled", handleInstalled);
+    };
+  }, []);
+
+  const handleInstallApp = async () => {
+    setProfileMenuOpen(false);
+    if (!installPrompt) {
+      setInstallHelpOpen(true);
+      return;
+    }
+
+    const prompt = installPrompt;
+    await prompt.prompt();
+    const choice = await prompt.userChoice;
+    setInstallPrompt(null);
+    if (choice.outcome === "accepted") setPwaInstalled(true);
+  };
 
   useEffect(() => {
     if (mobileSearchOpen) searchInputRef.current?.focus();
@@ -471,6 +531,16 @@ export function AppShell({
                       {currentUser?.email ?? ""}
                     </p>
                   </div>
+                  {!pwaInstalled && (
+                    <button
+                      type="button"
+                      onClick={() => void handleInstallApp()}
+                      className="flex items-center gap-2 px-2.5 py-1.5 rounded text-body-sm text-left hover:bg-light-surface-container dark:hover:bg-dark-surface-container"
+                    >
+                      <Download className="h-4 w-4" aria-hidden="true" />
+                      <span>Add to home screen</span>
+                    </button>
+                  )}
                   {currentUser && (
                     <Link
                       href={`/people/${currentUser.id}`}
@@ -552,6 +622,48 @@ export function AppShell({
           })}
         </div>
       </nav>
+
+      {installHelpOpen && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setInstallHelpOpen(false);
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="pwa-install-title"
+            className="w-full max-w-md rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-5 shadow-[var(--cadence-shadow-overlay)]"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 id="pwa-install-title" className="font-headline text-headline-md">Add OTgrip Tasks to your home screen</h2>
+                <p className="mt-2 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  {isIosDevice
+                    ? "In Safari, tap the Share button, choose “Add to Home Screen,” then tap “Add.”"
+                    : "Open your browser menu and choose “Install app” or “Add to Home screen.” You can also use the install icon in the address bar when it appears."}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close install instructions"
+                onClick={() => setInstallHelpOpen(false)}
+                className="rounded px-2 py-1 text-light-on-surface-variant hover:bg-light-surface-container dark:text-dark-on-surface-variant dark:hover:bg-dark-surface-container"
+              >
+                ×
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => setInstallHelpOpen(false)}
+              className="mt-5 min-h-10 rounded bg-light-primary px-4 py-2 font-body text-label-lg font-semibold text-white"
+            >
+              Got it
+            </button>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

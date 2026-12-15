@@ -312,6 +312,7 @@ export function PeopleClient({
     for (const t of tasks) {
       if (t.archived) continue;
       const diff = daysDiffFromToday(t.due_date, serverNowIso);
+      if (t.is_group) continue;
       const isOverdue = t.status !== "done" && diff !== null && diff < 0;
       for (const a of t.assignees) {
         const cur = map.get(a.id);
@@ -327,7 +328,7 @@ export function PeopleClient({
   }, [profiles, tasks, serverNowIso]);
 
   const quickAssignTasks = useMemo(() => {
-    return tasks.filter((t) => !t.archived && t.status !== "done").slice(0, 3);
+    return tasks.filter((t) => !t.archived && !t.is_group && t.status !== "done").slice(0, 3);
   }, [tasks]);
 
   const activeDrawerMember = useMemo(
