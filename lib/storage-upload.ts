@@ -125,3 +125,30 @@ export async function uploadEventAttachment(
     throw new Error(error.message);
   }
 }
+
+export async function uploadWorkNoteAttachment(
+  noteId: string,
+  file: File,
+  onProgress?: (progress: number) => void,
+) {
+  const bucketName = "work-note-attachments";
+  const objectPath = createObjectPath(noteId, file.name);
+  const { supabase, user, contentType } = await uploadResumable(
+    file,
+    bucketName,
+    objectPath,
+    onProgress,
+  );
+  const { error } = await supabase.from("work_note_attachments").insert({
+    note_id: noteId,
+    uploaded_by: user.id,
+    file_name: file.name,
+    file_path: objectPath,
+    content_type: contentType,
+    size_bytes: file.size,
+  });
+  if (error) {
+    await removeUploadedObject(supabase, bucketName, objectPath);
+    throw new Error(error.message);
+  }
+}

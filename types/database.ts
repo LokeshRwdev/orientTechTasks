@@ -492,6 +492,33 @@ export interface Database {
         };
         Relationships: [];
       };
+      work_note_shares: {
+        Row: { note_id: string; user_id: string; shared_by: string; created_at: string };
+        Insert: { note_id: string; user_id: string; shared_by?: string; created_at?: string };
+        Update: { note_id?: string; user_id?: string; shared_by?: string; created_at?: string };
+        Relationships: [];
+      };
+      work_note_attachments: {
+        Row: {
+          id: string; note_id: string; uploaded_by: string; file_name: string; file_path: string;
+          content_type: string; size_bytes: number; created_at: string;
+        };
+        Insert: {
+          id?: string; note_id: string; uploaded_by: string; file_name: string; file_path: string;
+          content_type: string; size_bytes: number; created_at?: string;
+        };
+        Update: {
+          id?: string; note_id?: string; uploaded_by?: string; file_name?: string; file_path?: string;
+          content_type?: string; size_bytes?: number; created_at?: string;
+        };
+        Relationships: [];
+      };
+      work_note_public_links: {
+        Row: { note_id: string; token_hash: string; created_by: string; created_at: string };
+        Insert: { note_id: string; token_hash: string; created_by: string; created_at?: string };
+        Update: { note_id?: string; token_hash?: string; created_by?: string; created_at?: string };
+        Relationships: [];
+      };
       event_log_tasks: {
         Row: {
           event_log_id: string;

@@ -1,21 +1,23 @@
 import { Suspense } from "react";
 import { canCreateOrAssignTasks, requireAuth } from "@/lib/auth";
-import { getNotifications, getUnfinishedNoteTasks, getWorkNotes } from "@/lib/queries";
+import { getNotifications, getProfiles, getUnfinishedNoteTasks, getWorkNotes } from "@/lib/queries";
 import { NotesClient } from "@/components/notes/NotesClient";
 import { DashboardSkeleton } from "@/components/ui/Feedback";
 
 async function NotesContent() {
   const ctx = await requireAuth();
-  const [notes, tasks, notifications] = await Promise.all([
+  const [notes, tasks, notifications, members] = await Promise.all([
     getWorkNotes(),
     getUnfinishedNoteTasks(),
     getNotifications(ctx.userId),
+    getProfiles(),
   ]);
 
   return (
     <NotesClient
       currentUser={ctx.profile}
       notes={notes}
+      members={members}
       tasks={tasks}
       notifications={notifications}
       canCreateTask={canCreateOrAssignTasks(ctx)}

@@ -153,6 +153,22 @@ export interface WorkNoteRecord {
   created_at: string;
   updated_at: string;
   task?: EventLogTaskRecord | null;
+  owner?: Pick<ProfileRecord, "id" | "full_name" | "avatar_url"> | null;
+  sharedWith: Pick<ProfileRecord, "id" | "full_name" | "avatar_url">[];
+  publicLinkActive: boolean;
+  attachments: WorkNoteAttachmentRecord[];
+}
+
+export interface WorkNoteAttachmentRecord {
+  id: string;
+  note_id: string;
+  uploaded_by: string;
+  file_name: string;
+  file_path: string;
+  content_type: string;
+  size_bytes: number;
+  created_at: string;
+  signedUrl?: string;
 }
 
 export interface TagRecord {

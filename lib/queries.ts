@@ -647,6 +647,44 @@ export async function getWorkNotes(): Promise<WorkNoteRecord[]> {
     .select("id, owner_id, title, content, task_id, created_at, updated_at")
     .order("updated_at", { ascending: false });
   if (error || !data) return [];
+  if (data.length === 0) return [];
+
+  const noteIds = data.map((note) => note.id);
+  const [{ data: shareRows }, { data: attachmentRows }, { data: publicLinkRows }, profiles] = await Promise.all([
+    supabase.from("work_note_shares").select("note_id, user_id").in("note_id", noteIds),
+    supabase.from("work_note_attachments")
+      .select("id, note_id, uploaded_by, file_name, file_path, content_type, size_bytes, created_at")
+      .in("note_id", noteIds)
+      .order("created_at", { ascending: true }),
+    supabase.from("work_note_public_links").select("note_id").in("note_id", noteIds),
+    getProfiles(),
+  ]);
+  const attachmentList = attachmentRows ?? [];
+  const signedResult = attachmentList.length
+    ? await supabase.storage.from("work-note-attachments").createSignedUrls(
+        attachmentList.map((attachment) => attachment.file_path),
+        60 * 60,
+      )
+    : { data: [] };
+  const signedUrls = new Map(
+    (signedResult.data ?? []).flatMap((item) => item.path && item.signedUrl
+      ? [[item.path, item.signedUrl] as const]
+      : []),
+  );
+  const profilesById = new Map(profiles.map((profile) => [profile.id, profile]));
+  const sharesByNote = new Map<string, string[]>();
+  const publicLinkNoteIds = new Set((publicLinkRows ?? []).map((row) => row.note_id));
+  for (const share of shareRows ?? []) {
+    const ids = sharesByNote.get(share.note_id) ?? [];
+    ids.push(share.user_id);
+    sharesByNote.set(share.note_id, ids);
+  }
+  const attachmentsByNote = new Map<string, WorkNoteRecord["attachments"]>();
+  for (const attachment of attachmentList) {
+    const list = attachmentsByNote.get(attachment.note_id) ?? [];
+    list.push({ ...attachment, signedUrl: signedUrls.get(attachment.file_path) });
+    attachmentsByNote.set(attachment.note_id, list);
+  }
 
   const taskIds = [...new Set(data.flatMap((note) => note.task_id ? [note.task_id] : []))];
   const { data: taskRows } = taskIds.length
@@ -657,6 +695,12 @@ export async function getWorkNotes(): Promise<WorkNoteRecord[]> {
   return data.map((note) => ({
     ...note,
     task: note.task_id ? tasksById.get(note.task_id) ?? null : null,
+    owner: profilesById.get(note.owner_id) ?? null,
+    sharedWith: (sharesByNote.get(note.id) ?? [])
+      .map((id) => profilesById.get(id))
+      .filter((profile): profile is ProfileRecord => Boolean(profile)),
+    publicLinkActive: publicLinkNoteIds.has(note.id),
+    attachments: attachmentsByNote.get(note.id) ?? [],
   }));
 }
 
