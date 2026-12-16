@@ -21,6 +21,7 @@ import { Badge, Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Overlays";
 import { TaskAttachmentsList } from "@/components/tasks/TaskAttachmentsList";
+import { TaskShareControl } from "@/components/tasks/TaskShareControl";
 import {
   addCommentAction,
   addSubtaskAction,
@@ -260,10 +261,13 @@ export function TaskDetailPageClient({
         </div>
 
         {canEdit && (
-          <Button variant="secondary" onClick={handleDuplicate}>
-            <Copy className="w-[18px] h-[18px]" aria-hidden="true" />
-            <span>Duplicate</span>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <TaskShareControl taskId={task.id} taskKey={task.task_key} title={task.title} initialLinkActive={task.publicLinkActive} />
+            <Button variant="secondary" onClick={handleDuplicate}>
+              <Copy className="w-[18px] h-[18px]" aria-hidden="true" />
+              <span>Duplicate</span>
+            </Button>
+          </div>
         )}
       </div>
 

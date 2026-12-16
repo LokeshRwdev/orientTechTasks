@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Drawer } from "@/components/ui/Overlays";
 import { TaskAttachmentsList } from "@/components/tasks/TaskAttachmentsList";
+import { TaskShareControl } from "@/components/tasks/TaskShareControl";
 import {
   addCommentAction,
   addSubtaskAction,
@@ -238,6 +239,7 @@ export function TaskDetailDrawer({
           </h2>
         </div>
         <div className="flex items-center gap-1 shrink-0">
+          {canEdit && <TaskShareControl compact taskId={task.id} taskKey={task.task_key} title={task.title} initialLinkActive={task.publicLinkActive} />}
           {!task.is_group && (
             <Link
               href={`/tasks/${task.id}`}

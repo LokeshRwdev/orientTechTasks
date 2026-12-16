@@ -375,6 +375,14 @@ export async function getTasks(includeArchived = false): Promise<TaskRecord[]> {
   if (error || !data) return [];
 
   const tasks = hydrateTaskGroups(data.map((row) => mapTaskRow(row, profilesMap)));
+  if (tasks.length > 0) {
+    const { data: publicLinkRows } = await supabase
+      .from("task_public_links")
+      .select("task_id")
+      .in("task_id", tasks.map((task) => task.id));
+    const publicTaskIds = new Set((publicLinkRows ?? []).map((row) => row.task_id));
+    for (const task of tasks) task.publicLinkActive = publicTaskIds.has(task.id);
+  }
   const allPaths = tasks.flatMap((t) => t.attachments.map((a) => a.file_path));
 
   if (allPaths.length > 0) {
@@ -452,6 +460,13 @@ export async function getTaskById(taskId: string): Promise<TaskRecord | null> {
 
   const baseTask = mapTaskRow(rowOrData(data), profilesMap);
   let task = baseTask;
+
+  const { data: publicLink } = await supabase
+    .from("task_public_links")
+    .select("task_id")
+    .eq("task_id", taskId)
+    .maybeSingle();
+  task.publicLinkActive = Boolean(publicLink);
 
   if (baseTask.is_group) {
     const { data: memberRows } = await supabase

@@ -519,6 +519,12 @@ export interface Database {
         Update: { note_id?: string; token_hash?: string; token_ciphertext?: string | null; created_by?: string; created_at?: string };
         Relationships: [];
       };
+      task_public_links: {
+        Row: { task_id: string; token_hash: string; token_ciphertext: string | null; created_by: string; created_at: string };
+        Insert: { task_id: string; token_hash: string; token_ciphertext?: string | null; created_by: string; created_at?: string };
+        Update: { task_id?: string; token_hash?: string; token_ciphertext?: string | null; created_by?: string; created_at?: string };
+        Relationships: [];
+      };
       event_log_tasks: {
         Row: {
           event_log_id: string;
@@ -682,6 +688,10 @@ export interface Database {
       };
       can_access_event_log: {
         Args: { target_event_log_id: string };
+        Returns: boolean;
+      };
+      can_access_task: {
+        Args: { target_task_id: string };
         Returns: boolean;
       };
       can_manage_event_log: {

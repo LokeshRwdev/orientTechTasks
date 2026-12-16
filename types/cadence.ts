@@ -212,6 +212,7 @@ export interface TaskRecord {
   time_entries: TimeEntryRecord[];
   attachments: AttachmentRecord[];
   groupMembers: TaskRecord[];
+  publicLinkActive?: boolean;
 }
 
 export interface NotificationRecord {
