@@ -2091,3 +2091,12 @@ CREATE POLICY work_note_public_links_delete_owner ON public.work_note_public_lin
   FOR DELETE TO authenticated USING (public.is_work_note_owner(note_id));
 
 NOTIFY pgrst, 'reload schema';
+
+
+-- Migration 0012: securely reuse active public note links
+
+-- Keep the bearer token encrypted so the owner can reuse an active public link.
+ALTER TABLE public.work_note_public_links
+  ADD COLUMN IF NOT EXISTS token_ciphertext text;
+
+NOTIFY pgrst, 'reload schema';

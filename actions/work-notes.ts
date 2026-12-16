@@ -12,6 +12,7 @@ import type { ActionResult } from "@/actions/tasks";
 import { z } from "zod";
 import { postgresUuidSchema } from "@/lib/validations/uuid";
 import { createHash, randomBytes } from "node:crypto";
+import { decryptNoteLinkToken, encryptNoteLinkToken } from "@/lib/note-public-links";
 
 function revalidateNotes() {
   revalidatePath("/notes");
@@ -247,11 +248,43 @@ export async function createWorkNotePublicLinkAction(input: unknown): Promise<Ac
   const { error } = await supabase.from("work_note_public_links").upsert({
     note_id: note.id,
     token_hash: tokenHash,
+    token_ciphertext: encryptNoteLinkToken(token),
     created_by: ctx.userId,
   }, { onConflict: "note_id" });
   if (error) return { ok: false, error: error.message };
   revalidateNotes();
   return { ok: true, data: { token } };
+}
+
+export async function getWorkNotePublicLinkAction(input: unknown): Promise<ActionResult<{ token: string } | null>> {
+  const ctx = await requireAuth();
+  const parsed = postgresUuidSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Invalid note." };
+  const supabase = await createClient();
+  const { data: note } = await supabase
+    .from("work_notes")
+    .select("id")
+    .eq("id", parsed.data)
+    .eq("owner_id", ctx.userId)
+    .maybeSingle();
+  if (!note) return { ok: false, error: "Only the note owner can access its public link." };
+
+  const { data: link, error } = await supabase
+    .from("work_note_public_links")
+    .select("token_ciphertext")
+    .eq("note_id", note.id)
+    .maybeSingle();
+  if (error) return { ok: false, error: error.message };
+  if (!link) return { ok: true, data: null };
+  if (!link.token_ciphertext) {
+    return { ok: false, error: "This link predates secure link reuse. Create a replacement link once to continue sharing." };
+  }
+
+  try {
+    return { ok: true, data: { token: decryptNoteLinkToken(link.token_ciphertext) } };
+  } catch {
+    return { ok: false, error: "Could not unlock this public link. Revoke it and create a replacement." };
+  }
 }
 
 export async function revokeWorkNotePublicLinkAction(input: unknown): Promise<ActionResult> {

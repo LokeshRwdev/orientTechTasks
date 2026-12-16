@@ -16,6 +16,7 @@ import {
   updateWorkNoteSharesAction,
   deleteWorkNoteAttachmentAction,
   createWorkNotePublicLinkAction,
+  getWorkNotePublicLinkAction,
   revokeWorkNotePublicLinkAction,
 } from "@/actions/work-notes";
 import { uploadWorkNoteAttachment } from "@/lib/storage-upload";
@@ -205,9 +206,6 @@ export function NotesClient({
   };
 
   const createPublicLink = async (note: WorkNoteRecord) => {
-    const replacing = note.publicLinkActive || Boolean(publicUrls[note.id]);
-    const warning = replacing ? " This will replace the current link and invalidate it." : "";
-    if (!window.confirm(`Anyone with this link can read the full note and open its attachments, even without an account. You can revoke the link later.${warning} Create a public link?`)) return null;
     setPublicLinkBusyId(note.id);
     try {
       const result = await createWorkNotePublicLinkAction(note.id);
@@ -227,8 +225,24 @@ export function NotesClient({
     }
   };
 
+  const getOrCreatePublicLink = async (note: WorkNoteRecord) => {
+    const cached = publicUrls[note.id];
+    if (cached) return cached;
+    const existing = await getWorkNotePublicLinkAction(note.id);
+    if (existing.ok && existing.data) {
+      const url = `${window.location.origin}/shared/notes/${existing.data.token}`;
+      setPublicUrls((current) => ({ ...current, [note.id]: url }));
+      return url;
+    }
+    if (!existing.ok && !existing.error.includes("predates secure link reuse")) {
+      showToast(existing.error, { variant: "error" });
+      return null;
+    }
+    return createPublicLink(note);
+  };
+
   const handleSystemShare = async (note: WorkNoteRecord) => {
-    const url = publicUrls[note.id] ?? await createPublicLink(note);
+    const url = await getOrCreatePublicLink(note);
     if (!url) return;
 
     if (typeof navigator.share === "function") {
@@ -254,7 +268,7 @@ export function NotesClient({
   };
 
   const handleCopyPublicLink = async (note: WorkNoteRecord) => {
-    const url = await createPublicLink(note);
+    const url = await getOrCreatePublicLink(note);
     if (!url) return;
     try {
       await navigator.clipboard.writeText(url);
@@ -581,7 +595,7 @@ export function NotesClient({
                       <Button type="button" disabled={publicLinkBusyId === note.id} onClick={() => void handleSystemShare(note)}>
                         {publicLinkBusyId === note.id ? "Preparing…" : "Share"}
                       </Button>
-                      <Button type="button" variant="secondary" disabled={publicLinkBusyId === note.id} onClick={() => void handleCopyPublicLink(note)}>Create & copy link</Button>
+                      {!note.publicLinkActive && !publicUrls[note.id] && <Button type="button" variant="secondary" disabled={publicLinkBusyId === note.id} onClick={() => void handleCopyPublicLink(note)}>Create & copy link</Button>}
                       {(note.publicLinkActive || publicUrls[note.id]) && <Button type="button" variant="secondary" disabled={publicLinkBusyId === note.id} onClick={() => void handleRevokePublicLink(note)}>Revoke link</Button>}
                     </div>
                     {publicUrls[note.id] && <input readOnly value={publicUrls[note.id]} aria-label="Public note link" onFocus={(event) => event.currentTarget.select()} className="mt-2 w-full rounded border border-light-outline-variant bg-light-surface px-3 py-2 text-label-sm dark:border-dark-outline-variant dark:bg-dark-surface" />}

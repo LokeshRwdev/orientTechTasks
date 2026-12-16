@@ -514,9 +514,9 @@ export interface Database {
         Relationships: [];
       };
       work_note_public_links: {
-        Row: { note_id: string; token_hash: string; created_by: string; created_at: string };
-        Insert: { note_id: string; token_hash: string; created_by: string; created_at?: string };
-        Update: { note_id?: string; token_hash?: string; created_by?: string; created_at?: string };
+        Row: { note_id: string; token_hash: string; token_ciphertext: string | null; created_by: string; created_at: string };
+        Insert: { note_id: string; token_hash: string; token_ciphertext?: string | null; created_by: string; created_at?: string };
+        Update: { note_id?: string; token_hash?: string; token_ciphertext?: string | null; created_by?: string; created_at?: string };
         Relationships: [];
       };
       event_log_tasks: {
