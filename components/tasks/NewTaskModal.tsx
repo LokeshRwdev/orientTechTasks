@@ -21,8 +21,7 @@ import { SpeechDictationButton, useSpeechDictation } from "@/components/ui/Speec
 import type {
   ProfileRecord,
   ProjectRecord,
-  ResponsibilityRecord,
-  TaskRecord,
+  TaskSummary,
 } from "@/types/cadence";
 import type { TaskPriority, TaskStatus } from "@/types/database";
 
@@ -47,8 +46,7 @@ interface NewTaskModalProps {
   onClose: () => void;
   users: ProfileRecord[];
   projects: ProjectRecord[];
-  existingTasks?: TaskRecord[];
-  responsibilities?: ResponsibilityRecord[];
+  existingTasks?: TaskSummary[];
   defaultStatus?: TaskStatus;
   onCreated: () => void;
 }

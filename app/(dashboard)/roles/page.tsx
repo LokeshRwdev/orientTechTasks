@@ -6,10 +6,8 @@ import { DashboardSkeleton } from "@/components/ui/Feedback";
 
 async function RolesContent() {
   const ctx = await requireAuth();
-  const [roles, notifications] = await Promise.all([
-    getRolesWithDetails(),
-    getNotifications(ctx.userId),
-  ]);
+  const notifications = getNotifications(ctx.userId);
+  const roles = await getRolesWithDetails();
 
   return (
     <RolesClient

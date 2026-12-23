@@ -1,4 +1,3 @@
-import { Upload } from "tus-js-client";
 import { createClient } from "@/lib/supabase/client";
 import {
   getAttachmentsBucket,
@@ -18,8 +17,8 @@ async function uploadResumable(
   onProgress?: (progress: number) => void,
 ) {
   const supabase = createClient();
-  const [{ data: sessionData, error: sessionError }, { data: userData, error: userError }] =
-    await Promise.all([supabase.auth.getSession(), supabase.auth.getUser()]);
+  const [{ data: sessionData, error: sessionError }, { data: userData, error: userError }, { Upload }] =
+    await Promise.all([supabase.auth.getSession(), supabase.auth.getUser(), import("tus-js-client")]);
   if (sessionError || userError || !sessionData.session?.access_token || !userData.user) {
     throw new Error("Your session expired. Sign in again and retry the upload.");
   }

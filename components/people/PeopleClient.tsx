@@ -34,16 +34,16 @@ import type {
   ProfileRecord,
   ResponsibilityRecord,
   RoleRecord,
-  TaskRecord,
+  TaskSummary,
 } from "@/types/cadence";
 
 interface PeopleClientProps {
   currentUser: ProfileRecord;
   profiles: ProfileRecord[];
-  roles: RoleRecord[];
-  tasks: TaskRecord[];
+  roles: Pick<RoleRecord, "id" | "name" | "slug">[];
+  tasks: TaskSummary[];
   responsibilities: ResponsibilityRecord[];
-  notifications: NotificationRecord[];
+  notifications: Promise<NotificationRecord[]>;
   canManageUsers: boolean;
   canManageDuties: boolean;
   isAdmin: boolean;
@@ -51,7 +51,7 @@ interface PeopleClientProps {
   serverNowIso: string;
 }
 
-function DraggableQuickTaskChip({ task }: { task: TaskRecord }) {
+function DraggableQuickTaskChip({ task }: { task: TaskSummary }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } =
     useDraggable({
       id: `quick-task:${task.id}`,

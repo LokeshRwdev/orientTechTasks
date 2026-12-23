@@ -38,6 +38,7 @@ import {
 } from "@/actions/notifications";
 import { useToast } from "@/components/providers/ToastProvider";
 import { useRealtimeWorkspace } from "@/lib/hooks/useRealtimeWorkspace";
+import { LocalDate } from "@/components/ui/LocalDate";
 import {
   formatRelativeTime,
   getDeadlineMeta,
@@ -63,7 +64,7 @@ interface TaskDetailPageClientProps {
   task: TaskRecord;
   allTasks: Array<{ id: string; task_key: string; title: string }>;
   users: ProfileRecord[];
-  notifications: NotificationRecord[];
+  notifications: Promise<NotificationRecord[]>;
   linkedEvents: EventLogRecord[];
   canEdit: boolean;
   canCreateTask: boolean;
@@ -469,7 +470,7 @@ export function TaskDetailPageClient({
                     <span className="min-w-0">
                       <span className="block truncate text-body-sm font-medium">{event.title}</span>
                       <span className="text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                        {new Date(`${event.event_date}T00:00:00`).toLocaleDateString()}
+                        <LocalDate value={event.event_date} />
                       </span>
                     </span>
                     <span className="shrink-0 text-label-md text-light-primary dark:text-dark-primary">Open event</span>

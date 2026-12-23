@@ -4,6 +4,9 @@ import type { Database } from "@/types/database";
 import { getSupabasePublishableKey } from "@/lib/supabase/env";
 
 const PUBLIC_PATHS = ["/login", "/reset-password", "/auth/callback", "/auth/signout"];
+// These pages verify the user and active profile in requireAuth() before
+// rendering any workspace data. Settings and roles have extra guards below.
+const WORKSPACE_PATH = /^\/(dashboard|tasks|people|events|notes)(?:\/|$)/;
 
 export async function updateSession(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
@@ -42,14 +45,21 @@ export async function updateSession(request: NextRequest) {
     },
   });
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
   const isPublicPath = PUBLIC_PATHS.some(
     (p) => pathname === p || pathname.startsWith(`${p}/`),
   );
   const isApiRoute = pathname.startsWith("/api/");
+
+  // Refresh expiring cookies, but let the static shell and route prefetches
+  // proceed without waiting for Auth. Never trust identity from getSession().
+  if (WORKSPACE_PATH.test(pathname) || /^\/api\/tasks\/[^/]+$/.test(pathname)) {
+    const { data } = await supabase.auth.getSession();
+    if (data.session || isApiRoute) return supabaseResponse;
+  }
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
 
   if (!user && !isPublicPath && !isApiRoute) {
     const loginUrl = request.nextUrl.clone();

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { FileText, Image as ImageIcon, Paperclip, X } from "lucide-react";
 import {
   createEventLogAction,
@@ -35,36 +35,28 @@ interface EventLogFormModalProps {
   onSaved: () => void;
 }
 
-export function EventLogFormModal({
-  open,
+export function EventLogFormModal({ open, ...props }: EventLogFormModalProps) {
+  if (!open) return null;
+  return <EventLogForm key={props.eventLog?.id ?? "new"} {...props} />;
+}
+
+function EventLogForm({
   onClose,
   eventLog,
   tasks,
   onSaved,
-}: EventLogFormModalProps) {
+}: Omit<EventLogFormModalProps, "open">) {
   const { showToast } = useToast();
   const maxFileSizeMb = getMaxDocumentUploadMb();
-  const [title, setTitle] = useState("");
-  const [eventDate, setEventDate] = useState(localDateInputValue());
-  const [location, setLocation] = useState("");
-  const [experience, setExperience] = useState("");
-  const [selectedTaskIds, setSelectedTaskIds] = useState<string[]>([]);
+  const [title, setTitle] = useState(eventLog?.title ?? "");
+  const [eventDate, setEventDate] = useState(() => eventLog?.event_date ?? localDateInputValue());
+  const [location, setLocation] = useState(eventLog?.location ?? "");
+  const [experience, setExperience] = useState(eventLog?.experience ?? "");
+  const [selectedTaskIds, setSelectedTaskIds] = useState(eventLog?.linkedTaskIds ?? []);
   const [taskSearch, setTaskSearch] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [saving, setSaving] = useState(false);
   const [uploadProgress, setUploadProgress] = useState({ done: 0, total: 0 });
-
-  useEffect(() => {
-    if (!open) return;
-    setTitle(eventLog?.title ?? "");
-    setEventDate(eventLog?.event_date ?? localDateInputValue());
-    setLocation(eventLog?.location ?? "");
-    setExperience(eventLog?.experience ?? "");
-    setSelectedTaskIds(eventLog?.linkedTaskIds ?? []);
-    setTaskSearch("");
-    setFiles([]);
-    setUploadProgress({ done: 0, total: 0 });
-  }, [open, eventLog]);
 
   const handleFiles = (event: React.ChangeEvent<HTMLInputElement>) => {
     const picked = Array.from(event.target.files ?? []);
@@ -169,7 +161,7 @@ export function EventLogFormModal({
 
   return (
     <Modal
-      open={open}
+      open
       onClose={onClose}
       title={eventLog ? "Edit event log" : "Log an event"}
       titleId="event-log-modal-title"

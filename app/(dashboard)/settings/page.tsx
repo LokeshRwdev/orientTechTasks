@@ -6,10 +6,8 @@ import { DashboardSkeleton } from "@/components/ui/Feedback";
 
 async function SettingsContent() {
   const ctx = await requireAuth();
-  const [settings, notifications] = await Promise.all([
-    getWorkspaceSettings(),
-    getNotifications(ctx.userId),
-  ]);
+  const notifications = getNotifications(ctx.userId);
+  const settings = await getWorkspaceSettings();
 
   return (
     <SettingsClient

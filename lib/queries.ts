@@ -12,11 +12,13 @@ import type {
   PermissionKey,
   ProfileRecord,
   ProjectRecord,
+  RecentTaskActivity,
   ResponsibilityRecord,
   RoleRecord,
   SubtaskRecord,
   TagRecord,
   TaskRecord,
+  TaskSummary,
   TimeEntryRecord,
   WorkspaceSettingsRecord,
   WorkNoteRecord,
@@ -57,6 +59,46 @@ export function mapProfileRow(row: any): ProfileRecord {
   };
 }
 
+type TaskSummaryRow = Omit<TaskSummary, "assignees" | "tags" | "parentGroup" | "groupMembers" | "logged_hours"> & {
+  task_assignees: { user_id: string }[];
+  task_tags?: { tag: TagRecord | null }[];
+  time_entries?: Pick<TimeEntryRecord, "started_at" | "ended_at">[];
+};
+
+function mapTaskSummary(
+  row: TaskSummaryRow,
+  profilesMap: Map<string, ProfileRecord>,
+): TaskSummary {
+  const assignees = row.task_assignees
+    .map(({ user_id }) => profilesMap.get(user_id))
+    .filter((person): person is ProfileRecord => Boolean(person));
+  const tags = (row.task_tags ?? [])
+    .map(({ tag }) => pickSingle(tag))
+    .filter((tag): tag is TagRecord => Boolean(tag));
+
+  return {
+    id: row.id,
+    task_key: row.task_key,
+    is_group: Boolean(row.is_group),
+    parent_task_id: row.parent_task_id ?? null,
+    parentGroup: null,
+    title: row.title,
+    priority: row.priority,
+    status: row.status,
+    progress: row.progress ?? 0,
+    start_date: row.start_date ?? null,
+    due_date: row.due_date ?? null,
+    estimated_hours: Number(row.estimated_hours ?? 0),
+    logged_hours: row.time_entries ? calculateLoggedHours(row.time_entries) : 0,
+    project_id: row.project_id ?? null,
+    archived: Boolean(row.archived),
+    created_at: row.created_at,
+    assignees,
+    tags,
+    groupMembers: [],
+  };
+}
+
 function mapTaskRow(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   row: any,
@@ -68,22 +110,6 @@ function mapTaskRow(
   ) as ResponsibilityRecord | null;
   const creatorRaw = pickSingle(row.creator);
   const reviewerRaw = pickSingle(row.reviewer);
-
-  const assignees: ProfileRecord[] = Array.isArray(row.task_assignees)
-    ? row.task_assignees
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        .map((ta: any) => profilesMap.get(ta.user_id))
-        .filter((p: ProfileRecord | undefined): p is ProfileRecord =>
-          Boolean(p),
-        )
-    : [];
-
-  const tags: TagRecord[] = Array.isArray(row.task_tags)
-    ? row.task_tags
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        .map((tt: any) => pickSingle(tt.tag))
-        .filter((t: TagRecord | null): t is TagRecord => Boolean(t))
-    : [];
 
   const subtasks: SubtaskRecord[] = Array.isArray(row.subtasks)
     ? [...row.subtasks].sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
@@ -150,22 +176,9 @@ function mapTaskRow(
     : [];
 
   return {
-    id: row.id,
-    task_key: row.task_key,
-    is_group: Boolean(row.is_group),
-    parent_task_id: row.parent_task_id ?? null,
-    parentGroup: null,
-    title: row.title,
+    ...mapTaskSummary(row, profilesMap),
     description: row.description ?? null,
-    priority: row.priority,
-    status: row.status,
-    progress: row.progress ?? 0,
-    start_date: row.start_date ?? null,
-    due_date: row.due_date ?? null,
     completed_at: row.completed_at ?? null,
-    estimated_hours: Number(row.estimated_hours ?? 0),
-    logged_hours: calculateLoggedHours(time_entries),
-    project_id: row.project_id ?? null,
     project,
     responsibility_id: row.responsibility_id ?? null,
     responsibility,
@@ -185,21 +198,16 @@ function mapTaskRow(
           avatar_url: reviewerRaw.avatar_url ?? null,
         }
       : null,
-    archived: Boolean(row.archived),
-    created_at: row.created_at,
     updated_at: row.updated_at,
-    assignees,
-    tags,
     subtasks,
     comments,
     activity_logs,
     time_entries,
     attachments,
-    groupMembers: [],
   };
 }
 
-function hydrateTaskGroups(tasks: TaskRecord[]): TaskRecord[] {
+function hydrateTaskGroups(tasks: TaskSummary[]): TaskSummary[] {
   const tasksById = new Map(tasks.map((task) => [task.id, task]));
 
   for (const task of tasks) {
@@ -282,13 +290,11 @@ const TASK_SELECT = `
   task_attachments(id, task_id, user_id, file_name, file_path, content_type, size_bytes, created_at)
 `;
 
-// Used on people pages where task history is only needed for assignment and
-// workload summaries. Avoid pulling comments, logs, time entries, files, and
-// their signed URLs for every task in the workspace.
+// Lists never need task history, file paths, or signed URLs. The dashboard
+// and board also search tags, while the people pages only need assignments.
 const TASK_SUMMARY_SELECT = `
-  id, task_key, is_group, parent_task_id, title, description, priority, status,
-  progress, start_date, due_date, completed_at, estimated_hours, project_id,
-  responsibility_id, created_by, reviewer_id, archived, created_at, updated_at,
+  id, task_key, is_group, parent_task_id, title, priority, status, progress,
+  start_date, due_date, estimated_hours, project_id, archived, created_at,
   task_assignees(user_id)
 `;
 
@@ -326,6 +332,15 @@ export async function getResponsibilities(): Promise<ResponsibilityRecord[]> {
   return data ?? [];
 }
 
+export async function getRoleOptions() {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("roles")
+    .select("id, name, slug")
+    .order("created_at", { ascending: true });
+  return data ?? [];
+}
+
 export async function getRolesWithDetails(): Promise<RoleRecord[]> {
   const supabase = await createClient();
   const [rolesRes, profilesRes, respRes] = await Promise.all([
@@ -357,74 +372,55 @@ export async function getRolesWithDetails(): Promise<RoleRecord[]> {
   }));
 }
 
-export async function getTasks(includeArchived = false): Promise<TaskRecord[]> {
+export async function getTaskSummaries({ withTags = false } = {}): Promise<TaskSummary[]> {
   const supabase = await createClient();
-  const profiles = await getProfiles();
-  const profilesMap = new Map(profiles.map((p) => [p.id, p]));
-
-  let query = supabase
-    .from("tasks")
-    .select(TASK_SELECT)
-    .order("created_at", { ascending: false });
-
-  if (!includeArchived) {
-    query = query.eq("archived", false);
-  }
-
-  const { data, error } = await query;
+  const select = withTags
+    ? `${TASK_SUMMARY_SELECT}, task_tags(tag:tags(id, name, color))`
+    : TASK_SUMMARY_SELECT;
+  const [profiles, { data, error }] = await Promise.all([
+    getProfiles(),
+    supabase
+      .from("tasks")
+      .select(select)
+      .eq("archived", false)
+      .order("created_at", { ascending: false })
+      .overrideTypes<TaskSummaryRow[], { merge: false }>(),
+  ]);
   if (error || !data) return [];
 
-  const tasks = hydrateTaskGroups(data.map((row) => mapTaskRow(row, profilesMap)));
-  if (tasks.length > 0) {
-    const { data: publicLinkRows } = await supabase
-      .from("task_public_links")
-      .select("task_id")
-      .in("task_id", tasks.map((task) => task.id));
-    const publicTaskIds = new Set((publicLinkRows ?? []).map((row) => row.task_id));
-    for (const task of tasks) task.publicLinkActive = publicTaskIds.has(task.id);
-  }
-  const allPaths = tasks.flatMap((t) => t.attachments.map((a) => a.file_path));
-
-  if (allPaths.length > 0) {
-    const { data: signedList } = await supabase.storage
-      .from(getAttachmentsBucket())
-      .createSignedUrls(allPaths, 3600);
-
-    if (signedList) {
-      const urlMap = new Map<string, string>();
-      for (const item of signedList) {
-        if (item.path && item.signedUrl) {
-          urlMap.set(item.path, item.signedUrl);
-        }
-      }
-      for (const task of tasks) {
-        task.attachments = task.attachments.map((att) => ({
-          ...att,
-          signedUrl: urlMap.get(att.file_path),
-        }));
-      }
-    }
-  }
-
-  return tasks;
+  const profilesMap = new Map(profiles.map((profile) => [profile.id, profile]));
+  return hydrateTaskGroups(data.map((row) => mapTaskSummary(row, profilesMap)));
 }
 
-export async function getTaskSummaries(includeArchived = false): Promise<TaskRecord[]> {
+export async function getRecentTaskActivity(): Promise<RecentTaskActivity[]> {
   const supabase = await createClient();
-  const profiles = await getProfiles();
-  const profilesMap = new Map(profiles.map((profile) => [profile.id, profile]));
-
-  let query = supabase
-    .from("tasks")
-    .select(TASK_SUMMARY_SELECT)
-    .order("created_at", { ascending: false });
-
-  if (!includeArchived) query = query.eq("archived", false);
-
-  const { data, error } = await query;
+  const [profiles, { data, error }] = await Promise.all([
+    getProfiles(),
+    supabase
+      .from("activity_logs")
+      .select("id, task_id, user_id, action, to_value, created_at, task:tasks!inner(task_key)")
+      .eq("task.archived", false)
+      .eq("task.is_group", false)
+      .order("created_at", { ascending: false })
+      .limit(6)
+      .overrideTypes<Array<{
+        id: string;
+        task_id: string;
+        user_id: string | null;
+        action: string;
+        to_value: string | null;
+        created_at: string;
+        task: { task_key: string };
+      }>, { merge: false }>(),
+  ]);
   if (error || !data) return [];
 
-  return hydrateTaskGroups(data.map((row) => mapTaskRow(row, profilesMap)));
+  const profilesMap = new Map(profiles.map((profile) => [profile.id, profile]));
+  return data.map(({ task, user_id, ...log }) => ({
+    ...log,
+    task_key: task.task_key,
+    actor: user_id ? profilesMap.get(user_id) : null,
+  }));
 }
 
 export interface TaskNavigationItem {
@@ -445,55 +441,68 @@ export async function getTaskNavigationItems(): Promise<TaskNavigationItem[]> {
   return data;
 }
 
-export async function getTaskById(taskId: string): Promise<TaskRecord | null> {
+export async function getTaskById(
+  taskId: string,
+  { activeOnly = false } = {},
+): Promise<TaskRecord | null> {
   const supabase = await createClient();
-  const profiles = await getProfiles();
-  const profilesMap = new Map(profiles.map((p) => [p.id, p]));
-
-  const { data, error } = await supabase
-    .from("tasks")
-    .select(TASK_SELECT)
-    .eq("id", taskId)
-    .single();
-
+  let query = supabase.from("tasks").select(TASK_SELECT).eq("id", taskId);
+  if (activeOnly) query = query.eq("archived", false);
+  const [profiles, { data, error }, { data: publicLink }] = await Promise.all([
+    getProfiles(),
+    query.single(),
+    supabase.from("task_public_links").select("task_id").eq("task_id", taskId).maybeSingle(),
+  ]);
   if (error || !data) return null;
 
-  const baseTask = mapTaskRow(rowOrData(data), profilesMap);
-  let task = baseTask;
-
-  const { data: publicLink } = await supabase
-    .from("task_public_links")
-    .select("task_id")
-    .eq("task_id", taskId)
-    .maybeSingle();
+  const profilesMap = new Map(profiles.map((p) => [p.id, p]));
+  const task = mapTaskRow(data, profilesMap);
   task.publicLinkActive = Boolean(publicLink);
 
-  if (baseTask.is_group) {
-    const { data: memberRows } = await supabase
+  await Promise.all([
+    loadTaskGroup(supabase, task, profilesMap, activeOnly),
+    signTaskAttachments(supabase, task),
+  ]);
+  return task;
+}
+
+type ServerClient = Awaited<ReturnType<typeof createClient>>;
+
+async function loadTaskGroup(
+  supabase: ServerClient,
+  task: TaskRecord,
+  profilesMap: Map<string, ProfileRecord>,
+  activeOnly: boolean,
+) {
+  if (task.is_group) {
+    let query = supabase
       .from("tasks")
-      .select(TASK_SELECT)
-      .eq("parent_task_id", baseTask.id)
+      .select(`${TASK_SUMMARY_SELECT}, time_entries(started_at, ended_at)`)
+      .eq("parent_task_id", task.id)
       .order("created_at", { ascending: true });
-    task = hydrateTaskGroups([
-      baseTask,
-      ...(memberRows ?? []).map((row) => mapTaskRow(row, profilesMap)),
-    ])[0];
-  } else if (baseTask.parent_task_id) {
+    if (activeOnly) query = query.eq("archived", false);
+    const { data: memberRows } = await query.overrideTypes<TaskSummaryRow[], { merge: false }>();
+    hydrateTaskGroups([
+      task,
+      ...(memberRows ?? []).map((row) => mapTaskSummary(row, profilesMap)),
+    ]);
+  } else if (task.parent_task_id) {
     const { data: parentGroup } = await supabase
       .from("tasks")
       .select("id, task_key, title, is_group")
-      .eq("id", baseTask.parent_task_id)
+      .eq("id", task.parent_task_id)
       .maybeSingle();
     if (parentGroup?.is_group) {
-      baseTask.parentGroup = {
+      task.parentGroup = {
         id: parentGroup.id,
         task_key: parentGroup.task_key,
         title: parentGroup.title,
       };
     }
   }
+}
 
-  // Generate short-lived signed URLs for task attachments
+async function signTaskAttachments(supabase: ServerClient, task: TaskRecord) {
   if (task.attachments.length > 0) {
     const bucket = getAttachmentsBucket();
     const { data: signedRows } = await supabase.storage
@@ -509,8 +518,6 @@ export async function getTaskById(taskId: string): Promise<TaskRecord | null> {
       signedUrl: signedUrlByPath.get(attachment.file_path),
     }));
   }
-
-  return task;
 }
 
 type EventLogRow = Database["public"]["Tables"]["event_logs"]["Row"];
@@ -533,19 +540,15 @@ async function hydrateEventLogs(rows: EventLogRow[]): Promise<EventLogRecord[]> 
   ]);
 
   const taskIds = [...new Set((linkRows ?? []).map((link) => link.task_id))];
-  const { data: taskRows } = taskIds.length
-    ? await supabase
-        .from("tasks")
-        .select("id, task_key, title, status")
-        .in("id", taskIds)
-    : { data: [] };
-
   const paths = (attachmentRows ?? []).map((attachment) => attachment.file_path);
-  const { data: signedRows } = paths.length
-    ? await supabase
-        .storage.from("event-attachments")
-        .createSignedUrls(paths, 3600)
-    : { data: [] };
+  const [{ data: taskRows }, { data: signedRows }] = await Promise.all([
+    taskIds.length
+      ? supabase.from("tasks").select("id, task_key, title, status").in("id", taskIds)
+      : { data: [] },
+    paths.length
+      ? supabase.storage.from("event-attachments").createSignedUrls(paths, 3600)
+      : { data: [] },
+  ]);
   const signedUrlByPath = new Map(
     (signedRows ?? [])
       .filter((item) => item.path && item.signedUrl)
@@ -665,7 +668,8 @@ export async function getWorkNotes(): Promise<WorkNoteRecord[]> {
   if (data.length === 0) return [];
 
   const noteIds = data.map((note) => note.id);
-  const [{ data: shareRows }, { data: attachmentRows }, { data: publicLinkRows }, profiles] = await Promise.all([
+  const taskIds = [...new Set(data.flatMap((note) => note.task_id ? [note.task_id] : []))];
+  const [{ data: shareRows }, { data: attachmentRows }, { data: publicLinkRows }, profiles, { data: taskRows }] = await Promise.all([
     supabase.from("work_note_shares").select("note_id, user_id").in("note_id", noteIds),
     supabase.from("work_note_attachments")
       .select("id, note_id, uploaded_by, file_name, file_path, content_type, size_bytes, created_at")
@@ -673,6 +677,9 @@ export async function getWorkNotes(): Promise<WorkNoteRecord[]> {
       .order("created_at", { ascending: true }),
     supabase.from("work_note_public_links").select("note_id").in("note_id", noteIds),
     getProfiles(),
+    taskIds.length
+      ? supabase.from("tasks").select("id, task_key, title, status").in("id", taskIds)
+      : { data: [] },
   ]);
   const attachmentList = attachmentRows ?? [];
   const signedResult = attachmentList.length
@@ -701,10 +708,6 @@ export async function getWorkNotes(): Promise<WorkNoteRecord[]> {
     attachmentsByNote.set(attachment.note_id, list);
   }
 
-  const taskIds = [...new Set(data.flatMap((note) => note.task_id ? [note.task_id] : []))];
-  const { data: taskRows } = taskIds.length
-    ? await supabase.from("tasks").select("id, task_key, title, status").in("id", taskIds)
-    : { data: [] };
   const tasksById = new Map((taskRows ?? []).map((task) => [task.id, task]));
 
   return data.map((note) => ({
@@ -717,10 +720,6 @@ export async function getWorkNotes(): Promise<WorkNoteRecord[]> {
     publicLinkActive: publicLinkNoteIds.has(note.id),
     attachments: attachmentsByNote.get(note.id) ?? [],
   }));
-}
-
-function rowOrData<T>(val: T): T {
-  return val;
 }
 
 export async function getNotifications(

@@ -4,7 +4,7 @@ import {
   getNotifications,
   getProfiles,
   getResponsibilities,
-  getRolesWithDetails,
+  getRoleOptions,
   getTaskSummaries,
 } from "@/lib/queries";
 import { PeopleClient } from "@/components/people/PeopleClient";
@@ -12,12 +12,12 @@ import { DashboardSkeleton } from "@/components/ui/Feedback";
 
 async function PeopleContent() {
   const ctx = await requireAuth();
-  const [profiles, roles, tasks, responsibilities, notifications] = await Promise.all([
+  const notifications = getNotifications(ctx.userId);
+  const [profiles, roles, tasks, responsibilities] = await Promise.all([
     getProfiles(),
-    getRolesWithDetails(),
-    getTaskSummaries(false),
+    getRoleOptions(),
+    getTaskSummaries(),
     getResponsibilities(),
-    getNotifications(ctx.userId),
   ]);
 
   const serverNowIso = new Date().toISOString();

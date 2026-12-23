@@ -11,6 +11,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Badge, Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/Feedback";
+import { LocalDate } from "@/components/ui/LocalDate";
 import {
   markAllNotificationsReadAction,
   markNotificationReadAction,
@@ -23,14 +24,6 @@ import type {
   ProfileRecord,
 } from "@/types/cadence";
 
-function formatEventDate(value: string) {
-  return new Date(`${value}T00:00:00`).toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
-}
-
 export function EventsClient({
   currentUser,
   events,
@@ -42,7 +35,7 @@ export function EventsClient({
   currentUser: ProfileRecord;
   events: EventLogRecord[];
   tasks: EventLogTaskRecord[];
-  notifications: NotificationRecord[];
+  notifications: Promise<NotificationRecord[]>;
   canCreateTask: boolean;
   canCreateEvents: boolean;
 }) {
@@ -217,7 +210,7 @@ export function EventsClient({
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                        {formatEventDate(event.event_date)}
+                        <LocalDate value={event.event_date} format="event" />
                       </p>
                       <h2 className="mt-1 line-clamp-2 font-headline text-headline-md">
                         {event.title}

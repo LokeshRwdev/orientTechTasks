@@ -4,20 +4,18 @@ import {
   getNotifications,
   getProfiles,
   getProjects,
-  getResponsibilities,
-  getTasks,
+  getTaskSummaries,
 } from "@/lib/queries";
 import { TasksClient } from "@/components/tasks/TasksClient";
 import { DashboardSkeleton } from "@/components/ui/Feedback";
 
 async function TasksContent() {
   const ctx = await requireAuth();
-  const [tasks, users, projects, responsibilities, notifications] = await Promise.all([
-    getTasks(false),
+  const notifications = getNotifications(ctx.userId);
+  const [tasks, users, projects] = await Promise.all([
+    getTaskSummaries({ withTags: true }),
     getProfiles(),
     getProjects(),
-    getResponsibilities(),
-    getNotifications(ctx.userId),
   ]);
 
   const serverNowIso = new Date().toISOString();
@@ -28,7 +26,6 @@ async function TasksContent() {
       tasks={tasks}
       users={users}
       projects={projects}
-      responsibilities={responsibilities}
       notifications={notifications}
       canCreateTask={canCreateOrAssignTasks(ctx)}
       canEditTasks={ctx.roleSlug !== "viewer"}

@@ -40,7 +40,7 @@ interface MemberModalProps {
   open: boolean;
   onClose: () => void;
   editingMember: ProfileRecord | null;
-  roles: RoleRecord[];
+  roles: Pick<RoleRecord, "id" | "name" | "slug">[];
   managers: ProfileRecord[];
   defaultTodayStr: string;
   onSaved: () => void;

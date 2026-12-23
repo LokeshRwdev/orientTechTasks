@@ -89,6 +89,10 @@ export interface ActivityLogRecord {
   } | null;
 }
 
+export type RecentTaskActivity = Pick<
+  ActivityLogRecord, "id" | "task_id" | "action" | "to_value" | "created_at" | "actor"
+> & { task_key: string };
+
 export interface TimeEntryRecord {
   id: string;
   task_id: string;
@@ -177,23 +181,31 @@ export interface TagRecord {
   color: string | null;
 }
 
-export interface TaskRecord {
+export interface TaskSummary {
   id: string;
   task_key: string;
   is_group: boolean;
   parent_task_id: string | null;
-  parentGroup: Pick<TaskRecord, "id" | "task_key" | "title"> | null;
+  parentGroup: Pick<TaskSummary, "id" | "task_key" | "title"> | null;
   title: string;
-  description: string | null;
   priority: TaskPriority;
   status: TaskStatus;
   progress: number;
   start_date: string | null;
   due_date: string | null;
-  completed_at: string | null;
   estimated_hours: number;
   logged_hours: number;
   project_id: string | null;
+  archived: boolean;
+  created_at: string;
+  assignees: ProfileRecord[];
+  tags: TagRecord[];
+  groupMembers: TaskSummary[];
+}
+
+export interface TaskRecord extends TaskSummary {
+  description: string | null;
+  completed_at: string | null;
   project?: ProjectRecord | null;
   responsibility_id: string | null;
   responsibility?: ResponsibilityRecord | null;
@@ -201,17 +213,12 @@ export interface TaskRecord {
   creator?: { id: string; full_name: string; avatar_url: string | null } | null;
   reviewer_id: string | null;
   reviewer?: { id: string; full_name: string; avatar_url: string | null } | null;
-  archived: boolean;
-  created_at: string;
   updated_at: string;
-  assignees: ProfileRecord[];
-  tags: TagRecord[];
   subtasks: SubtaskRecord[];
   comments: CommentRecord[];
   activity_logs: ActivityLogRecord[];
   time_entries: TimeEntryRecord[];
   attachments: AttachmentRecord[];
-  groupMembers: TaskRecord[];
   publicLinkActive?: boolean;
 }
 

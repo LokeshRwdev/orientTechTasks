@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FileText, Link2, Paperclip, Pencil, Plus, Search, Share2, StickyNote, Trash2, Upload, X } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { LocalDate } from "@/components/ui/LocalDate";
 import { useToast } from "@/components/providers/ToastProvider";
 import { SpeechDictationButton, useSpeechDictation } from "@/components/ui/SpeechDictation";
 import {
@@ -38,25 +39,8 @@ interface NotesClientProps {
   notes: WorkNoteRecord[];
   members: ProfileRecord[];
   tasks: EventLogTaskRecord[];
-  notifications: NotificationRecord[];
+  notifications: Promise<NotificationRecord[]>;
   canCreateTask: boolean;
-}
-
-function formatUpdatedAt(value: string) {
-  return new Intl.DateTimeFormat("en-GB", {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: "UTC",
-  });
-}
-
-function UpdatedTimestamp({ value }: { value: string }) {
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-  const formatted = mounted
-    ? new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
-    : formatUpdatedAt(value).format(new Date(value));
-  return <time dateTime={value}>{formatted}</time>;
 }
 
 export function NotesClient({
@@ -530,7 +514,7 @@ export function NotesClient({
                     {note.title || "Untitled note"}
                   </h2>
                   <p className="mt-1 font-body text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    Updated <UpdatedTimestamp value={note.updated_at} />
+                    Updated <LocalDate value={note.updated_at} format="timestamp" />
                   </p>
                   {isOwner && note.sharedWith.length > 0 && (
                     <p className="mt-1 font-body text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">

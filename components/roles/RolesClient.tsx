@@ -63,7 +63,7 @@ const PERMISSIONS: Array<{ key: PermissionKey; label: string; desc: string }> =
 interface RolesClientProps {
   currentUser: ProfileRecord;
   roles: RoleRecord[];
-  notifications: NotificationRecord[];
+  notifications: Promise<NotificationRecord[]>;
   isAdmin: boolean;
   canManageDuties: boolean;
   canCreateTask: boolean;

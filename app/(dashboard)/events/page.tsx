@@ -6,10 +6,10 @@ import { getEventLogs, getLinkableTasks, getNotifications } from "@/lib/queries"
 
 async function EventsContent() {
   const ctx = await requireAuth();
-  const [events, tasks, notifications] = await Promise.all([
+  const notifications = getNotifications(ctx.userId);
+  const [events, tasks] = await Promise.all([
     getEventLogs(),
     getLinkableTasks(),
-    getNotifications(ctx.userId),
   ]);
   return (
     <EventsClient

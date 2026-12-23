@@ -18,11 +18,11 @@ async function TaskDetailContent({
 }) {
   const { id } = await params;
   const ctx = await requireAuth();
-  const [task, allTasks, users, notifications, linkedEvents] = await Promise.all([
+  const notifications = getNotifications(ctx.userId);
+  const [task, allTasks, users, linkedEvents] = await Promise.all([
     getTaskById(id),
     getTaskNavigationItems(),
     getProfiles(),
-    getNotifications(ctx.userId),
     getEventLogsForTask(id),
   ]);
 

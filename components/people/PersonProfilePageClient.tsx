@@ -31,15 +31,15 @@ import type {
   NotificationRecord,
   ProfileRecord,
   ResponsibilityRecord,
-  TaskRecord,
+  TaskSummary,
 } from "@/types/cadence";
 
 interface PersonProfilePageClientProps {
   currentUser: ProfileRecord;
   person: ProfileRecord;
-  tasks: TaskRecord[];
+  tasks: TaskSummary[];
   responsibilities: ResponsibilityRecord[];
-  notifications: NotificationRecord[];
+  notifications: Promise<NotificationRecord[]>;
   canManageDuties: boolean;
   canManageMemberAvatar: boolean;
   canEditMemberPhone: boolean;

@@ -5,14 +5,14 @@ import { Layers } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Overlays";
 import { STATUS_LABELS } from "@/lib/utils";
-import type { TaskRecord } from "@/types/cadence";
+import type { TaskSummary } from "@/types/cadence";
 
 export function TaskGroupModal({
   tasks,
   onClose,
   onSubmit,
 }: {
-  tasks: TaskRecord[];
+  tasks: TaskSummary[];
   onClose: () => void;
   onSubmit: (title: string, description: string) => Promise<void>;
 }) {

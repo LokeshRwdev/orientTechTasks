@@ -23,12 +23,10 @@ export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
   }
 
   const supabase = await createClient();
-  // The proxy refreshes the session. Verify the refreshed access token locally
-  // here instead of making another Auth server request for the same identity.
-  const { data, error: claimsError } = await supabase.auth.getClaims();
-  const claims = data?.claims;
-
-  if (claimsError || typeof claims?.sub !== "string") return null;
+  // The proxy only checks for a session on workspace routes. Verify it with
+  // Auth here, inside the request-scoped cache and behind the page's Suspense.
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user) return null;
 
   const { data: profileRow, error } = await supabase
     .from("profiles")
@@ -48,7 +46,7 @@ export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
       role:roles(id, name, slug, permissions)
     `,
     )
-    .eq("id", claims.sub)
+    .eq("id", user.id)
     .single();
 
   if (error || !profileRow) {
@@ -84,8 +82,8 @@ export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
   };
 
   return {
-    userId: claims.sub,
-    email: typeof claims.email === "string" ? claims.email : profile.email,
+    userId: user.id,
+    email: user.email ?? profile.email,
     profile,
     roleSlug,
     permissions,

@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { Suspense, use, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -11,20 +12,10 @@ import {
   Clock,
   Kanban,
 } from "lucide-react";
-import {
-  Bar,
-  BarChart,
-  Cell,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
 import { AppShell } from "@/components/layout/AppShell";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge, Card } from "@/components/ui/Card";
-import { NewTaskModal } from "@/components/tasks/NewTaskModal";
-import { TaskDetailDrawer } from "@/components/tasks/TaskDetailDrawer";
+import { TaskOverlays } from "@/components/tasks/TaskOverlays";
 import {
   markAllNotificationsReadAction,
   markNotificationReadAction,
@@ -41,18 +32,22 @@ import type {
   NotificationRecord,
   ProfileRecord,
   ProjectRecord,
-  ResponsibilityRecord,
-  TaskRecord,
+  RecentTaskActivity,
+  TaskSummary,
 } from "@/types/cadence";
 import type { TaskStatus } from "@/types/database";
 
+const StatusChart = dynamic(() => import("./StatusChart").then((mod) => mod.StatusChart), {
+  loading: () => <p role="status" className="text-body-sm">Loading chart…</p>,
+});
+
 interface DashboardClientProps {
   currentUser: ProfileRecord;
-  tasks: TaskRecord[];
+  tasks: TaskSummary[];
   users: ProfileRecord[];
   projects: ProjectRecord[];
-  responsibilities: ResponsibilityRecord[];
-  notifications: NotificationRecord[];
+  recentActivity: Promise<RecentTaskActivity[]>;
+  notifications: Promise<NotificationRecord[]>;
   defaultCapacity: number;
   canCreateTask: boolean;
   canEditTasks: boolean;
@@ -80,6 +75,7 @@ export function DashboardClient({
   tasks,
   users,
   projects,
+  recentActivity,
   notifications,
   defaultCapacity,
   canCreateTask,
@@ -161,11 +157,16 @@ export function DashboardClient({
   }, [activeTasks]);
 
   const workloadData = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const task of activeTasks) {
+      if (task.status === "done") continue;
+      for (const person of task.assignees) {
+        counts.set(person.id, (counts.get(person.id) ?? 0) + 1);
+      }
+    }
     let overloadedCount = 0;
     const rows = users.map((u) => {
-      const assignedActive = activeTasks.filter(
-        (t) => t.status !== "done" && t.assignees.some((a) => a.id === u.id),
-      ).length;
+      const assignedActive = counts.get(u.id) ?? 0;
       const cap = u.capacity_limit || defaultCapacity || 5;
       const isOverloaded = assignedActive >= cap;
       if (isOverloaded) overloadedCount++;
@@ -189,17 +190,10 @@ export function DashboardClient({
       .slice(0, 6);
   }, [filteredTasks]);
 
-  const recentActivity = useMemo(() => {
-    const entries = activeTasks.flatMap((t) =>
-      t.activity_logs.map((log) => ({
-        ...log,
-        task_key: t.task_key,
-        task_title: t.title,
-      })),
-    );
-    entries.sort((a, b) => b.created_at.localeCompare(a.created_at));
-    return entries.slice(0, 6);
-  }, [activeTasks]);
+  const projectNames = useMemo(
+    () => new Map(projects.map((project) => [project.id, project.name])),
+    [projects],
+  );
 
   const activeDrawerTask = useMemo(
     () => tasks.find((t) => t.id === activeTaskId) ?? null,
@@ -389,39 +383,7 @@ export function DashboardClient({
             </div>
           ) : (
             <div className="h-56 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={statusDistribution}
-                  layout="vertical"
-                  margin={{ top: 4, right: 16, left: 16, bottom: 4 }}
-                >
-                  <XAxis type="number" allowDecimals={false} hide />
-                  <YAxis
-                    type="category"
-                    dataKey="label"
-                    width={84}
-                    tick={{ fontSize: 12, fill: "currentColor" }}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <Tooltip
-                    formatter={(val) => [`${val} tasks`, "Count"]}
-                    contentStyle={{
-                      borderRadius: "8px",
-                      border: "1px solid var(--cadence-outline-variant)",
-                      backgroundColor:
-                        "var(--cadence-surface-container-lowest)",
-                      color: "var(--cadence-on-surface)",
-                      fontSize: "12px",
-                    }}
-                  />
-                  <Bar dataKey="count" radius={[0, 6, 6, 0]} barSize={16}>
-                    {statusDistribution.map((entry) => (
-                      <Cell key={entry.status} fill={entry.hex} />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
+              <StatusChart statusDistribution={statusDistribution} />
             </div>
           )}
         </Card>
@@ -457,6 +419,7 @@ export function DashboardClient({
               <Link
                 key={row.user.id}
                 href={`/people/${row.user.id}`}
+                prefetch={false}
                 className="p-3 rounded bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary dark:hover:border-dark-primary flex flex-col gap-2 transition-colors duration-state-change"
               >
                 <div className="flex items-center justify-between gap-2">
@@ -548,7 +511,7 @@ export function DashboardClient({
                           {getRunningText(t.start_date, t.created_at, serverNowIso)}
                         </span>
                         <span>·</span>
-                        <span>{t.project?.name ?? "General"}</span>
+                        <span>{projectNames.get(t.project_id ?? "") ?? "General"}</span>
                       </div>
                     </div>
 
@@ -598,64 +561,71 @@ export function DashboardClient({
               Latest status updates, comments, and assignments
             </p>
           </div>
-          <div className="flex flex-col gap-4">
-            {recentActivity.length === 0 ? (
-              <p className="py-4 text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                No recent activity logged yet.
-              </p>
-            ) : (
-              recentActivity.map((a) => (
-                <Link
-                  key={a.id}
-                  href={`/tasks/${a.task_id}`}
-                  className="flex items-start gap-3 hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container p-1.5 -m-1.5 rounded transition-colors duration-state-change"
-                >
-                  <Avatar
-                    src={a.actor?.avatar_url}
-                    name={a.actor?.full_name ?? "OTgrip Tasks"}
-                    size="sm"
-                    className="mt-0.5"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
-                      <span className="font-semibold">
-                        {a.actor?.full_name ?? "System"}
-                      </span>{" "}
-                      {a.action} on{" "}
-                      <span className="font-mono text-mono-sm">
-                        {a.task_key}
-                      </span>
-                      {a.to_value ? ` (${a.to_value})` : ""}
-                    </p>
-                    <p className="font-body text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      {formatRelativeTime(a.created_at, serverNowMs)}
-                    </p>
-                  </div>
-                </Link>
-              ))
-            )}
-          </div>
+          <Suspense fallback={<p role="status" className="text-body-sm">Loading recent activity…</p>}>
+            <ActivityList activity={recentActivity} serverNowMs={serverNowMs} />
+          </Suspense>
         </Card>
       </section>
 
-      <TaskDetailDrawer
-        task={activeDrawerTask}
+      <TaskOverlays
+        selectedTask={activeDrawerTask}
+        onCloseTask={() => setActiveTaskId(null)}
+        creating={newModalOpen}
+        onCloseCreate={() => setNewModalOpen(false)}
+        tasks={tasks}
+        projects={projects}
         users={users}
         currentUserId={currentUser.id}
         canEdit={canEditTasks}
         serverNowIso={serverNowIso}
-        onClose={() => setActiveTaskId(null)}
-        onRefresh={() => router.refresh()}
-      />
-
-      <NewTaskModal
-        open={newModalOpen}
-        onClose={() => setNewModalOpen(false)}
-        users={users}
-        projects={projects}
-        existingTasks={tasks}
-        onCreated={() => router.refresh()}
       />
     </AppShell>
+  );
+}
+
+function ActivityList({ activity, serverNowMs }: {
+  activity: Promise<RecentTaskActivity[]>;
+  serverNowMs: number;
+}) {
+  const recentActivity = use(activity);
+  return (
+    <div className="flex flex-col gap-4">
+      {recentActivity.length === 0 ? (
+        <p className="py-4 text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          No recent activity logged yet.
+        </p>
+      ) : (
+        recentActivity.map((a) => (
+          <Link
+            key={a.id}
+            prefetch={false}
+            href={`/tasks/${a.task_id}`}
+            className="flex items-start gap-3 hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container p-1.5 -m-1.5 rounded transition-colors duration-state-change"
+          >
+            <Avatar
+              src={a.actor?.avatar_url}
+              name={a.actor?.full_name ?? "OTgrip Tasks"}
+              size="sm"
+              className="mt-0.5"
+            />
+            <div className="min-w-0 flex-1">
+              <p className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
+                <span className="font-semibold">
+                  {a.actor?.full_name ?? "System"}
+                </span>{" "}
+                {a.action} on{" "}
+                <span className="font-mono text-mono-sm">
+                  {a.task_key}
+                </span>
+                {a.to_value ? ` (${a.to_value})` : ""}
+              </p>
+              <p className="font-body text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                {formatRelativeTime(a.created_at, serverNowMs)}
+              </p>
+            </div>
+          </Link>
+        ))
+      )}
+    </div>
   );
 }

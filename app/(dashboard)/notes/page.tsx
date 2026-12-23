@@ -6,10 +6,10 @@ import { DashboardSkeleton } from "@/components/ui/Feedback";
 
 async function NotesContent() {
   const ctx = await requireAuth();
-  const [notes, tasks, notifications, members] = await Promise.all([
+  const notifications = getNotifications(ctx.userId);
+  const [notes, tasks, members] = await Promise.all([
     getWorkNotes(),
     getUnfinishedNoteTasks(),
-    getNotifications(ctx.userId),
     getProfiles(),
   ]);
 

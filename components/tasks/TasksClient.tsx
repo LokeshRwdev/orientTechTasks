@@ -33,8 +33,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge, Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
-import { NewTaskModal } from "@/components/tasks/NewTaskModal";
-import { TaskDetailDrawer } from "@/components/tasks/TaskDetailDrawer";
+import { TaskOverlays } from "@/components/tasks/TaskOverlays";
 import { TaskGroupModal } from "@/components/tasks/TaskGroupModal";
 import {
   addTaskGroupMemberAction,
@@ -60,28 +59,28 @@ import type {
   NotificationRecord,
   ProfileRecord,
   ProjectRecord,
-  ResponsibilityRecord,
-  TaskRecord,
+  TaskSummary,
 } from "@/types/cadence";
 import type { TaskStatus } from "@/types/database";
 
 interface TasksClientProps {
   currentUser: ProfileRecord;
-  tasks: TaskRecord[];
+  tasks: TaskSummary[];
   users: ProfileRecord[];
   projects: ProjectRecord[];
-  responsibilities: ResponsibilityRecord[];
-  notifications: NotificationRecord[];
+  notifications: Promise<NotificationRecord[]>;
   canCreateTask: boolean;
   canEditTasks: boolean;
   serverNowIso: string;
 }
 
-function TaskCardContent({
+// Drag state changes on every pointer move. Keep stable card contents out of
+// those renders while the draggable container tracks position and drop zones.
+const TaskCardContent = React.memo(function TaskCardContent({
   task,
   serverNowIso,
 }: {
-  task: TaskRecord;
+  task: TaskSummary;
   serverNowIso: string;
 }) {
   const meta = getDeadlineMeta(task.due_date, task.status, serverNowIso);
@@ -166,7 +165,7 @@ function TaskCardContent({
       </div>
     </div>
   );
-}
+});
 
 function DraggableTaskCard({
   task,
@@ -179,7 +178,7 @@ function DraggableTaskCard({
   onSelectForGroup,
   onStartGroup,
 }: {
-  task: TaskRecord;
+  task: TaskSummary;
   disabled: boolean;
   serverNowIso: string;
   onClick: () => void;
@@ -397,7 +396,7 @@ function KanbanColumn({
   onStartGroup,
 }: {
   status: TaskStatus;
-  tasks: TaskRecord[];
+  tasks: TaskSummary[];
   canEditTasks: boolean;
   serverNowIso: string;
   onCardClick: (taskId: string) => void;
@@ -601,6 +600,19 @@ export function TasksClient({
     () => effectiveTasks.find((t) => t.id === activeTaskId) ?? null,
     [effectiveTasks, activeTaskId],
   );
+
+  const tasksByDate = useMemo(() => {
+    const days = new Map<string, TaskSummary[]>();
+    if (view === "calendar") {
+      for (const task of filteredTasks) {
+        if (!task.due_date) continue;
+        const list = days.get(task.due_date) ?? [];
+        list.push(task);
+        days.set(task.due_date, list);
+      }
+    }
+    return days;
+  }, [view, filteredTasks]);
 
   const draggingTask = useMemo(
     () => effectiveTasks.find((t) => t.id === draggingTaskId) ?? null,
@@ -1115,9 +1127,7 @@ export function TasksClient({
             {Array.from({ length: daysInMonth }).map((_, idx) => {
               const day = idx + 1;
               const dateStr = `${calendarMonth.year}-${String(calendarMonth.month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-              const dayTasks = filteredTasks.filter(
-                (t) => t.due_date === dateStr,
-              );
+              const dayTasks = tasksByDate.get(dateStr) ?? [];
               const isToday = dateStr === todayStr;
 
               return (
@@ -1167,7 +1177,7 @@ export function TasksClient({
         <TaskGroupModal
           tasks={groupDraftIds
             .map((id) => effectiveTasks.find((task) => task.id === id))
-            .filter((task): task is TaskRecord => Boolean(task))}
+            .filter((task): task is TaskSummary => Boolean(task))}
           onClose={() => {
             setGroupDraftIds(null);
             setSelectedGroupTaskIds([]);
@@ -1176,23 +1186,17 @@ export function TasksClient({
         />
       )}
 
-      <TaskDetailDrawer
-        task={activeDrawerTask}
+      <TaskOverlays
+        selectedTask={activeDrawerTask}
+        onCloseTask={() => setActiveTaskId(null)}
+        creating={newModalOpen}
+        onCloseCreate={() => setNewModalOpen(false)}
+        tasks={tasks}
+        projects={projects}
         users={users}
         currentUserId={currentUser.id}
         canEdit={canEditTasks}
         serverNowIso={serverNowIso}
-        onClose={() => setActiveTaskId(null)}
-        onRefresh={() => router.refresh()}
-      />
-
-      <NewTaskModal
-        open={newModalOpen}
-        onClose={() => setNewModalOpen(false)}
-        users={users}
-        projects={projects}
-        existingTasks={tasks}
-        onCreated={() => router.refresh()}
       />
     </AppShell>
   );

@@ -33,7 +33,7 @@ interface BeforeInstallPromptEvent extends Event {
 
 interface AppShellProps {
   currentUser: ProfileRecord | null;
-  notifications?: NotificationRecord[];
+  notifications: Promise<NotificationRecord[]>;
   onMarkNotificationRead?: (id: string) => void;
   onMarkAllRead?: () => void;
   onOpenNewTask?: () => void;
@@ -96,7 +96,7 @@ const MOBILE_NAV_ITEMS = [
 
 export function AppShell({
   currentUser,
-  notifications = [],
+  notifications,
   onMarkNotificationRead,
   onMarkAllRead,
   onOpenNewTask,
@@ -125,7 +125,6 @@ export function AppShell({
   const profileRef = useRef<HTMLDivElement>(null);
 
   const effectiveSearch = searchQuery !== undefined ? searchQuery : localSearch;
-  const unreadCount = notifications.filter((n) => !n.is_read).length;
 
   useEffect(() => {
     const standaloneNavigator = navigator as Navigator & { standalone?: boolean };
@@ -146,12 +145,6 @@ export function AppShell({
     standaloneQuery.addEventListener("change", updateInstalledState);
     window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
     window.addEventListener("appinstalled", handleInstalled);
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch((error: unknown) => {
-        console.error("Could not register the OTgrip Tasks service worker:", error);
-      });
-    }
-
     return () => {
       standaloneQuery.removeEventListener("change", updateInstalledState);
       window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
@@ -295,6 +288,7 @@ export function AppShell({
                 <Link
                   key={item.href}
                   href={item.href}
+                  prefetch={item.href === "/settings" ? false : null}
                   aria-current={isActive ? "page" : undefined}
                   title={collapsed ? item.label : undefined}
                   className={cn(
@@ -423,90 +417,19 @@ export function AppShell({
 
             {/* Notifications */}
             <div ref={notifRef} className="relative shrink-0">
-              <button
-                type="button"
-                onClick={() => setNotifOpen((v) => !v)}
-                aria-label="Notifications"
-                aria-expanded={notifOpen}
-                className="relative inline-flex items-center justify-center w-9 h-9 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary transition-colors duration-state-change cursor-pointer"
-              >
-                <Bell className="w-5 h-5" aria-hidden="true" />
-                {unreadCount > 0 && (
-                  <span
-                    className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-danger"
-                    aria-label={`${unreadCount} unread notifications`}
-                  />
-                )}
-              </button>
-
-              {notifOpen && (
-                <div className="absolute right-0 mt-2 w-[min(20rem,calc(100vw-1.5rem))] sm:w-80 max-sm:fixed max-sm:right-3 max-sm:top-20 max-sm:mt-0 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-md shadow-[var(--cadence-shadow-overlay)] p-3 z-50">
-                  <div className="flex items-center justify-between pb-2 mb-2 border-b border-light-outline-variant dark:border-dark-outline-variant">
-                    <span className="font-body text-label-lg text-light-on-surface dark:text-dark-on-surface">
-                      Deadline alerts
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-mono-sm text-danger tabular-nums">
-                        {unreadCount} unread
-                      </span>
-                      {unreadCount > 0 && onMarkAllRead && (
-                        <button
-                          type="button"
-                          onClick={onMarkAllRead}
-                          className="font-body text-label-md text-light-primary dark:text-dark-primary hover:underline cursor-pointer"
-                        >
-                          Mark read
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                  <div className="flex flex-col gap-1.5 max-h-72 overflow-y-auto">
-                    {notifications.length === 0 ? (
-                      <p className="py-4 text-center font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                        No deadline alerts right now.
-                      </p>
-                    ) : (
-                      notifications.slice(0, 10).map((n) => (
-                        <button
-                          key={n.id}
-                          type="button"
-                          onClick={() => {
-                            onMarkNotificationRead?.(n.id);
-                            setNotifOpen(false);
-                            if (n.task_id) router.push(`/tasks/${n.task_id}`);
-                          }}
-                          className={cn(
-                            "w-full text-left p-2 rounded hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container flex items-start justify-between gap-2 transition-colors duration-state-change cursor-pointer",
-                            !n.is_read &&
-                              "bg-light-surface-container-low/70 dark:bg-dark-surface-container/60",
-                          )}
-                        >
-                          <div className="min-w-0">
-                            <p className="font-body text-label-md text-light-on-surface dark:text-dark-on-surface line-clamp-2">
-                              {n.message}
-                            </p>
-                            {n.task && (
-                              <p className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
-                                {n.task.task_key}
-                              </p>
-                            )}
-                          </div>
-                          <span
-                            className={cn(
-                              "w-2 h-2 rounded-full mt-1.5 shrink-0",
-                              n.type === "overdue"
-                                ? "bg-danger"
-                                : n.type === "due_soon"
-                                  ? "bg-warning"
-                                  : "bg-info",
-                            )}
-                          />
-                        </button>
-                      ))
-                    )}
-                  </div>
-                </div>
-              )}
+              <React.Suspense fallback={
+                <span role="status" aria-label="Loading notifications" className="inline-flex h-9 w-9 items-center justify-center opacity-60">
+                  <Bell className="h-5 w-5" aria-hidden="true" />
+                </span>
+              }>
+                <NotificationMenu
+                  source={notifications}
+                  notifOpen={notifOpen}
+                  onOpenChange={setNotifOpen}
+                  onMarkNotificationRead={onMarkNotificationRead}
+                  onMarkAllRead={onMarkAllRead}
+                />
+              </React.Suspense>
             </div>
 
             {/* Theme Toggle */}
@@ -682,5 +605,106 @@ export function AppShell({
         </div>
       )}
     </div>
+  );
+}
+
+function NotificationMenu({
+  source, notifOpen, onOpenChange, onMarkNotificationRead, onMarkAllRead,
+}: Pick<AppShellProps, "onMarkNotificationRead" | "onMarkAllRead"> & {
+  source: Promise<NotificationRecord[]>;
+  notifOpen: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const router = useRouter();
+  const notifications = React.use(source);
+  const unreadCount = notifications.filter((n) => !n.is_read).length;
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => onOpenChange(!notifOpen)}
+        aria-label="Notifications"
+        aria-expanded={notifOpen}
+        className="relative inline-flex items-center justify-center w-9 h-9 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary transition-colors duration-state-change cursor-pointer"
+      >
+        <Bell className="w-5 h-5" aria-hidden="true" />
+        {unreadCount > 0 && (
+          <span
+            className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-danger"
+            aria-label={`${unreadCount} unread notifications`}
+          />
+        )}
+      </button>
+
+      {notifOpen && (
+        <div className="absolute right-0 mt-2 w-[min(20rem,calc(100vw-1.5rem))] sm:w-80 max-sm:fixed max-sm:right-3 max-sm:top-20 max-sm:mt-0 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-md shadow-[var(--cadence-shadow-overlay)] p-3 z-50">
+          <div className="flex items-center justify-between pb-2 mb-2 border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <span className="font-body text-label-lg text-light-on-surface dark:text-dark-on-surface">
+              Deadline alerts
+            </span>
+            <div className="flex items-center gap-2">
+              <span className="font-mono text-mono-sm text-danger tabular-nums">
+                {unreadCount} unread
+              </span>
+              {unreadCount > 0 && onMarkAllRead && (
+                <button
+                  type="button"
+                  onClick={onMarkAllRead}
+                  className="font-body text-label-md text-light-primary dark:text-dark-primary hover:underline cursor-pointer"
+                >
+                  Mark read
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="flex flex-col gap-1.5 max-h-72 overflow-y-auto">
+            {notifications.length === 0 ? (
+              <p className="py-4 text-center font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                No deadline alerts right now.
+              </p>
+            ) : (
+              notifications.slice(0, 10).map((n) => (
+                <button
+                  key={n.id}
+                  type="button"
+                  onClick={() => {
+                    onMarkNotificationRead?.(n.id);
+                    onOpenChange(false);
+                    if (n.task_id) router.push(`/tasks/${n.task_id}`);
+                  }}
+                  className={cn(
+                    "w-full text-left p-2 rounded hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container flex items-start justify-between gap-2 transition-colors duration-state-change cursor-pointer",
+                    !n.is_read &&
+                      "bg-light-surface-container-low/70 dark:bg-dark-surface-container/60",
+                  )}
+                >
+                  <div className="min-w-0">
+                    <p className="font-body text-label-md text-light-on-surface dark:text-dark-on-surface line-clamp-2">
+                      {n.message}
+                    </p>
+                    {n.task && (
+                      <p className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
+                        {n.task.task_key}
+                      </p>
+                    )}
+                  </div>
+                  <span
+                    className={cn(
+                      "w-2 h-2 rounded-full mt-1.5 shrink-0",
+                      n.type === "overdue"
+                        ? "bg-danger"
+                        : n.type === "due_soon"
+                          ? "bg-warning"
+                          : "bg-info",
+                    )}
+                  />
+                </button>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+    </>
   );
 }

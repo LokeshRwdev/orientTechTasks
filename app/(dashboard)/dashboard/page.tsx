@@ -4,8 +4,8 @@ import {
   getNotifications,
   getProfiles,
   getProjects,
-  getResponsibilities,
-  getTasks,
+  getRecentTaskActivity,
+  getTaskSummaries,
   getWorkspaceSettings,
 } from "@/lib/queries";
 import { DashboardClient } from "@/components/dashboard/DashboardClient";
@@ -13,13 +13,13 @@ import { DashboardSkeleton } from "@/components/ui/Feedback";
 
 async function DashboardContent() {
   const ctx = await requireAuth();
-  const [tasks, users, projects, responsibilities, notifications, settings] =
+  const notifications = getNotifications(ctx.userId);
+  const recentActivity = getRecentTaskActivity();
+  const [tasks, users, projects, settings] =
     await Promise.all([
-      getTasks(false),
+      getTaskSummaries({ withTags: true }),
       getProfiles(),
       getProjects(),
-      getResponsibilities(),
-      getNotifications(ctx.userId),
       getWorkspaceSettings(),
     ]);
 
@@ -31,7 +31,7 @@ async function DashboardContent() {
       tasks={tasks}
       users={users}
       projects={projects}
-      responsibilities={responsibilities}
+      recentActivity={recentActivity}
       notifications={notifications}
       defaultCapacity={settings?.default_capacity ?? 5}
       canCreateTask={canCreateOrAssignTasks(ctx)}

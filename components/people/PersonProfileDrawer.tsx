@@ -18,12 +18,12 @@ import { STATUS_LABELS } from "@/lib/utils";
 import type {
   ProfileRecord,
   ResponsibilityRecord,
-  TaskRecord,
+  TaskSummary,
 } from "@/types/cadence";
 
 interface PersonProfileDrawerProps {
   member: ProfileRecord | null;
-  tasks: TaskRecord[];
+  tasks: TaskSummary[];
   responsibilities: ResponsibilityRecord[];
   canManageUsers: boolean;
   canManageDuties: boolean;

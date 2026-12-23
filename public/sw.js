@@ -19,7 +19,13 @@ self.addEventListener("activate", (event) => {
             .map((key) => caches.delete(key)),
         ),
       )
-      .then(() => self.clients.claim()),
+      .then(async () => {
+        // Start the page request while the installed app wakes up its worker.
+        if (self.registration.navigationPreload) {
+          await self.registration.navigationPreload.enable().catch(() => {});
+        }
+        await self.clients.claim();
+      }),
   );
 });
 
@@ -27,10 +33,13 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET" || request.mode !== "navigate") return;
 
-  event.respondWith(
-    fetch(request).catch(async () => {
-      const offlinePage = await caches.match(OFFLINE_PAGE);
-      return offlinePage || Response.error();
-    }),
-  );
+  // Personalized HTML always comes from the network. Only the offline
+  // fallback lives in Cache Storage. Next's hashed assets use the HTTP cache.
+  event.respondWith((async () => {
+    try {
+      return (await event.preloadResponse) || (await fetch(request));
+    } catch {
+      return (await caches.match(OFFLINE_PAGE)) || Response.error();
+    }
+  })());
 });

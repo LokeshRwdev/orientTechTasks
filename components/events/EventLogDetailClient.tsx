@@ -23,6 +23,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Badge, Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Overlays";
+import { LocalDate } from "@/components/ui/LocalDate";
 import { useToast } from "@/components/providers/ToastProvider";
 import type {
   EventLogRecord,
@@ -30,15 +31,6 @@ import type {
   NotificationRecord,
   ProfileRecord,
 } from "@/types/cadence";
-
-function formatEventDate(value: string) {
-  return new Date(`${value}T00:00:00`).toLocaleDateString(undefined, {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-  });
-}
 
 export function EventLogDetailClient({
   currentUser,
@@ -51,7 +43,7 @@ export function EventLogDetailClient({
   currentUser: ProfileRecord;
   eventLog: EventLogRecord;
   tasks: EventLogTaskRecord[];
-  notifications: NotificationRecord[];
+  notifications: Promise<NotificationRecord[]>;
   canCreateTask: boolean;
   canEdit: boolean;
 }) {
@@ -107,7 +99,7 @@ export function EventLogDetailClient({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2 text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
               <CalendarDays className="h-4 w-4" aria-hidden="true" />
-              <span>{formatEventDate(eventLog.event_date)}</span>
+              <LocalDate value={eventLog.event_date} format="full" />
             </div>
             <h1 className="mt-2 break-words font-headline text-headline-lg sm:text-display-sm">
               {eventLog.title}
@@ -144,7 +136,7 @@ export function EventLogDetailClient({
               {eventLog.creator?.full_name ?? "Former team member"}
             </p>
             <p className="text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Shared {new Date(eventLog.created_at).toLocaleDateString()}
+              Shared <LocalDate value={eventLog.created_at} />
             </p>
           </div>
         </div>

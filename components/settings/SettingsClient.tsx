@@ -27,7 +27,7 @@ import type {
 interface SettingsClientProps {
   currentUser: ProfileRecord;
   settings: WorkspaceSettingsRecord | null;
-  notifications: NotificationRecord[];
+  notifications: Promise<NotificationRecord[]>;
   isAdmin: boolean;
   canCreateTask: boolean;
 }

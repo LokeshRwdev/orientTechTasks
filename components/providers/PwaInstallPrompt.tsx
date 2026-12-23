@@ -36,12 +36,6 @@ export function PwaInstallPrompt() {
       // Installed-mode detection still works when browser storage is disabled.
     }
 
-    setInstalled(wasInstalled);
-    setIsIos(
-      /iphone|ipad|ipod/i.test(navigator.userAgent) ||
-        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1),
-    );
-
     if (standalone) {
       try {
         localStorage.setItem(INSTALLED_KEY, "true");
@@ -55,6 +49,9 @@ export function PwaInstallPrompt() {
         console.error("Could not register the OTgrip Tasks service worker:", error);
       });
     }
+
+    // Installed sessions need the service worker, but no prompt state or listeners.
+    if (wasInstalled) return;
 
     const handleBeforeInstallPrompt = (event: Event) => {
       event.preventDefault();
@@ -80,8 +77,14 @@ export function PwaInstallPrompt() {
       // Continue without persisted dismissal if storage is blocked.
     }
 
-    const timeout = !wasInstalled && Date.now() - dismissedAt >= REMIND_AFTER_MS
-      ? window.setTimeout(() => setVisible(true), 1800)
+    const timeout = Date.now() - dismissedAt >= REMIND_AFTER_MS
+      ? window.setTimeout(() => {
+          setIsIos(
+            /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+              (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1),
+          );
+          setVisible(true);
+        }, 1800)
       : undefined;
 
     return () => {

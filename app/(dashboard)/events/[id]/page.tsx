@@ -7,10 +7,10 @@ import { getEventLogById, getLinkableTasks, getNotifications } from "@/lib/queri
 
 async function EventLogContent({ eventLogId }: { eventLogId: string }) {
   const ctx = await requireAuth();
-  const [eventLog, tasks, notifications] = await Promise.all([
+  const notifications = getNotifications(ctx.userId);
+  const [eventLog, tasks] = await Promise.all([
     getEventLogById(eventLogId),
     getLinkableTasks(),
-    getNotifications(ctx.userId),
   ]);
   if (!eventLog) notFound();
 

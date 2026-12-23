@@ -17,11 +17,11 @@ async function PersonProfileContent({
 }) {
   const { id } = await params;
   const ctx = await requireAuth();
-  const [profiles, tasks, responsibilities, notifications] = await Promise.all([
+  const notifications = getNotifications(ctx.userId);
+  const [profiles, tasks, responsibilities] = await Promise.all([
     getProfiles(),
-    getTaskSummaries(false),
+    getTaskSummaries(),
     getResponsibilities(),
-    getNotifications(ctx.userId),
   ]);
 
   const person = profiles.find((p) => p.id === id);
